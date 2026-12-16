@@ -1,0 +1,107 @@
+import type { Database } from 'sqlite-sync'
+import { rows, run, type Access } from './db'
+import { attributes, templates, type Attributes } from './templates'
+import type { ImageInput, Images } from './images'
+import { timestamp } from './time'
+
+export interface LifeRecord {
+  id: number
+  occurred_at: string
+  type: string
+  name: string
+  description: string
+  attributes: Attributes
+  images: string[]
+}
+
+type Base = Omit<LifeRecord, 'attributes' | 'images'>
+type Row = Base & { attributes: string }
+export type RecordInput = Partial<Omit<Base, 'occurred_at'>> & {
+  occurred_at: string
+  attributes?: Record<string, Attributes[string] | null>
+  images?: ImageInput[]
+}
+type Cursor = Pick<Base, 'occurred_at' | 'id'>
+type Query = { type?: string, limit?: number, cursor?: Cursor }
+
+async function page(db: Database, { type, limit = 50, cursor }: Query) {
+  if (!Number.isSafeInteger(limit) || limit <= 0) throw Error('无效分页大小')
+  const conditions: string[] = []
+  const params: unknown[] = []
+  const filter = type?.trim().toLowerCase()
+  if (filter) {
+    const types = (await rows<{ type: string }>(db, 'SELECT DISTINCT type FROM records'))
+      .map(t => t.type).filter(t => t.trim().toLowerCase() === filter)
+    conditions.push('type IN (SELECT value FROM json_each(?))')
+    params.push(JSON.stringify(types))
+  }
+  if (cursor) {
+    conditions.push('(occurred_at, id) < (?, ?)')
+    params.push(timestamp(cursor.occurred_at), cursor.id)
+  }
+  const where = conditions.length ? 'WHERE ' + conditions.join(' AND ') : ''
+  const list = await rows<Row & { images: string }>(db, `SELECT r.*,
+    (SELECT json_group_array(sha256 ORDER BY position) FROM record_images WHERE record_id=r.id) AS images
+    FROM records r ${where} ORDER BY occurred_at DESC, id DESC LIMIT ?`, [...params, limit + 1])
+  const items = list.slice(0, limit).map<LifeRecord>(row => ({
+    ...row, attributes: JSON.parse(row.attributes), images: JSON.parse(row.images),
+  }))
+  const last = items.at(-1)
+  return { items, next: list.length > limit && last ? { occurred_at: last.occurred_at, id: last.id } : undefined }
+}
+
+async function references(db: Database, id: number) {
+  return (await rows<{ sha256: string }>(db,
+    'SELECT sha256 FROM record_images WHERE record_id=? ORDER BY position', [id])).map(r => r.sha256)
+}
+
+export function records(api: Access, images: Images) {
+  async function reclaim(db: Database, hashes: string[]) {
+    for (const hash of new Set(hashes)) {
+      if (!(await rows(db, 'SELECT 1 FROM record_images WHERE sha256=? LIMIT 1', [hash])).length)
+        await images.remove(hash)
+    }
+  }
+
+  return {
+    templates: templates(api),
+    images: { get: images.get },
+    list: (query: Query = {}) => api.read(db => page(db, query)),
+    save(input: RecordInput) {
+      let removed: string[] = []
+      return api.write('records', async db => {
+        let id = input.id
+        const old = id === undefined ? undefined : (await rows<Row>(db, 'SELECT * FROM records WHERE id=?', [id]))[0]
+        if (id !== undefined && !old) throw Error('记录不存在')
+        const type = input.type?.trim() ?? ''
+        const values = {
+          occurred_at: timestamp(input.occurred_at),
+          type, name: input.name?.trim() ?? '', description: input.description?.trim() ?? '',
+          attributes: JSON.stringify(attributes(input.attributes ?? {})),
+        }
+        const before = old ? await references(db, old.id) : []
+        const after = await images.save(input.images ?? [], before)
+        const data = [values.occurred_at, type, values.name, values.description, values.attributes]
+        if (!old) {
+          id = (await run(db, 'INSERT INTO records(occurred_at,type,name,description,attributes) VALUES(?,?,?,?,?)', data)).lastId!
+        } else if ((Object.keys(values) as (keyof typeof values)[]).some(k => values[k] !== old[k])) {
+          await run(db, 'UPDATE records SET occurred_at=?,type=?,name=?,description=?,attributes=? WHERE id=?', [...data, id])
+        }
+        if (JSON.stringify(before) !== JSON.stringify(after)) {
+          if (before.length) await run(db, 'DELETE FROM record_images WHERE record_id=?', [id])
+          for (const [i, hash] of after.entries())
+            await run(db, 'INSERT INTO record_images(record_id,position,sha256) VALUES(?,?,?)', [id,i,hash])
+          removed = before.filter(hash => !after.includes(hash))
+        }
+        return id!
+      }, db => reclaim(db, removed))
+    },
+    delete(id: number) {
+      let removed: string[] = []
+      return api.write('records', async db => {
+        removed = await references(db, id)
+        await run(db, 'DELETE FROM records WHERE id=?', [id])
+      }, db => reclaim(db, removed))
+    },
+  }
+}

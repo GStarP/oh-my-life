@@ -1,0 +1,6 @@
+{
+  "appId": "app.ohmylife.android",
+  "appName": "Oh My Life",
+  "webDir": "dist",
+  "loggingBehavior": "none"
+}

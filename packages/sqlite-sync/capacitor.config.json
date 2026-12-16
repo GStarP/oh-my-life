@@ -1,0 +1,7 @@
+{
+  "appId": "dev.ohmylife.synctest",
+  "appName": "Sync Test",
+  "webDir": "dist",
+  "loggingBehavior": "none",
+  "android": { "webContentsDebuggingEnabled": true }
+}

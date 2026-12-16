@@ -1,0 +1,22 @@
+# Oh My Life
+
+本地优先的个人待办与生活记录应用。Android 离线读写，手动与 Cloudflare R2 同步。Agent 直接用 SQL 操作云端数据库的临时副本。
+
+## 能力概览（v1.0.0）
+
+- **离线待办**：动态重要度分组、长按拖放排序、截止提醒与完成归档。
+- **生活记录与类型模板**：自由录入与模板帮填（Lucide 英文图标名、动态属性）、按类型筛选、跨页时间线、本地选图与 WebP 压缩/缩放预览。
+- **手动同步**：云端 R2 桶配置与凭证明文存储（排除系统备份）、状态检查、冲突三选、双库轮换与图片增量传输/清理。
+- **Agent 协同**：按 [SKILL.md](skills/oh-my-life/SKILL.md) 顺序拉取、校验并直接用 SQL 修改云端快照，不触碰图片。
+
+## 构建与发版
+
+- 按[运行环境说明](docs/验收.md#运行测试)安装依赖后，执行 `pnpm apk` 构建调试版 APK（输出在 `apps/android/android/app/build/outputs/apk/debug/app-debug.apk`，无需云端凭证）。
+- 个人使用沿用本机 debug 签名，通过 GitHub Releases 发布 APK 及 `.sha256` 校验文件，后续同机编译可直接覆盖安装；卸载应用会清除本地数据。
+
+## 文档导航
+
+- 了解功能与交互：[产品设计](docs/产品.md)
+- 客户端开发：[架构与同步流程](docs/架构.md)、[设计系统](docs/设计系统.md)、[life 业务规则](docs/life.md)、[建库 SQL](packages/life/schema.sql)、[sqlite-sync 整库同步](docs/sqlite-sync.md)
+- 测试与验收：[验收清单](docs/验收.md)、[验证记录](docs/验证记录.md)
+- Agent 操作入口：[SKILL.md](skills/oh-my-life/SKILL.md)（无需安装客户端依赖）

@@ -1,0 +1,26 @@
+{
+  "name": "sqlite-sync",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./s3": "./src/s3.ts"
+  },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test:android": "node test/android.mjs"
+  },
+  "dependencies": {
+    "@capacitor-community/sqlite": "8.1.1",
+    "@capacitor/core": "8.5.3",
+    "@capacitor/filesystem": "8.1.6",
+    "@capacitor/preferences": "8.0.1",
+    "aws4fetch": "1.0.20"
+  },
+  "devDependencies": {
+    "@capacitor/android": "8.5.3",
+    "@capacitor/cli": "8.5.3",
+    "esbuild": "0.27.3",
+    "typescript": "5.9.3"
+  }
+}

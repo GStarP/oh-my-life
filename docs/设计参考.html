@@ -1,0 +1,571 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Oh My Life · 视觉设计参考基准</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --studio-bg: #e8e8ec; --studio-card: #ffffff;
+    --studio-ink: #141416; --studio-muted: #6e6e77; --studio-line: rgba(0, 0, 0, 0.08);
+  }
+  body.studio-dark {
+    --studio-bg: #08080a; --studio-card: #141418;
+    --studio-ink: #f4f4f6; --studio-muted: #8a8a96; --studio-line: rgba(255, 255, 255, 0.09);
+  }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", system-ui, sans-serif;
+    background: var(--studio-bg); color: var(--studio-ink);
+    -webkit-font-smoothing: antialiased; transition: background 0.2s, color 0.2s;
+    padding-bottom: 64px;
+  }
+  .controls {
+    position: sticky; top: 0; z-index: 50;
+    backdrop-filter: blur(16px);
+    background: color-mix(in srgb, var(--studio-bg) 84%, transparent);
+    border-bottom: 1px solid var(--studio-line);
+    padding: 14px 28px;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px;
+  }
+  .brand { display: flex; align-items: baseline; gap: 10px; }
+  .brand h1 { font-size: 16px; font-weight: 650; letter-spacing: -0.02em; }
+  .brand span { font-size: 12px; color: var(--studio-muted); }
+  .seg {
+    display: inline-flex; padding: 3px; border-radius: 8px;
+    background: color-mix(in srgb, var(--studio-ink) 6%, transparent); gap: 2px;
+  }
+  .seg button {
+    border: 0; background: transparent; color: var(--studio-muted);
+    font-size: 13px; font-weight: 500; padding: 6px 14px; border-radius: 6px;
+    cursor: pointer; transition: all 0.15s;
+  }
+  .seg button.active {
+    background: var(--studio-card); color: var(--studio-ink);
+    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+  }
+  .grid {
+    max-width: 1700px; margin: 28px auto 0; padding: 0 24px;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+    gap: 28px; justify-items: center;
+  }
+  .col { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .col-label { font-size: 13px; font-weight: 600; color: var(--studio-muted); }
+
+  .phone {
+    width: 375px; height: 760px; border-radius: 34px; overflow: hidden;
+    border: 6px solid #1c1c1f;
+    box-shadow: 0 24px 54px -16px rgba(0, 0, 0, 0.28), 0 0 0 1px rgba(255,255,255,0.06);
+    position: relative; display: flex; flex-direction: column; user-select: none;
+  }
+  body.studio-dark .phone {
+    border-color: #26262b;
+    box-shadow: 0 24px 60px -12px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255,255,255,0.08);
+  }
+
+  /* Design System Tokens (initial visual snapshot; source of truth is apps/android/src/theme.ts) */
+  .app {
+    --bg: #f2f2f3; --panel: #ffffff; --sheet: #f6f6f8; --subtle: #ffffff;
+    --muted-bg: #e9e9ed; --emph-bg: #dedee4; --badge-bg: #e4e4e8; --badge-fg: #5e5e67;
+    --backdrop: rgba(0, 0, 0, 0.56);
+    --fg: #121214; --fg-2: #1f1f23; --fg-subtle: #57575f; --fg-muted: #76767e;
+    --inv-bg: #121214; --inv-fg: #f2f2f3;
+    --chk: #b2b2bb;
+    --err-bg: #fcebe9; --err-fg: #bf342e;
+    --warn-bg: #fdf1e1; --warn-fg: #99580c;
+    --blue-bg: #e8f1f5; --blue-fg: #2b5d73;
+    --green-bg: #eef2e9; --green-fg: #445d36;
+    --purple-bg: #f1edf5; --purple-fg: #5c4473;
+    --r1: 4px; --r2: 6px; --r3: 8px; --rsheet: 16px;
+    flex: 1; display: flex; flex-direction: column; min-height: 0; position: relative;
+    background: var(--bg); color: var(--fg);
+  }
+  .dark .app {
+    --bg: #101012; --panel: #1a1a1e; --sheet: #16161a; --subtle: #232329;
+    --muted-bg: #25252b; --emph-bg: #303038; --badge-bg: #24242a; --badge-fg: #9e9ea9;
+    --backdrop: rgba(0, 0, 0, 0.72);
+    --fg: #f5f5f7; --fg-2: #e2e2e8; --fg-subtle: #a1a1ac; --fg-muted: #8e8e98;
+    --inv-bg: #f5f5f7; --inv-fg: #101012;
+    --chk: #5c5c68;
+    --err-bg: #3b2022; --err-fg: #ff9c96;
+    --warn-bg: #382b1b; --warn-fg: #f5c078;
+    --blue-bg: #1c2c34; --blue-fg: #8ec3db;
+    --green-bg: #222b1f; --green-fg: #a4c493;
+    --purple-bg: #282130; --purple-fg: #c2a9db;
+  }
+
+  .statusbar {
+    height: 30px; flex: none; padding: 0 20px; background: var(--bg);
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums;
+  }
+  .statusbar-icons { display: flex; align-items: center; gap: 5px; opacity: 0.85; }
+  .bar {
+    height: 50px; flex: none; padding: 0 8px; background: var(--bg);
+    display: flex; align-items: center; gap: 6px;
+  }
+  .icon-btn {
+    width: 38px; height: 38px; border: 0; background: transparent; color: var(--fg-2);
+    border-radius: var(--r2); display: grid; place-items: center; flex: none;
+  }
+  .quick {
+    flex: 1; min-width: 0; height: 36px; background: var(--panel); border-radius: var(--r3);
+    padding: 0 11px; display: flex; align-items: center; color: var(--fg-muted); font-size: 14px;
+  }
+  .sync-btn {
+    border: 0; background: transparent; color: var(--fg-2); height: 38px; padding: 0 6px;
+    flex: none; display: inline-flex; align-items: center; gap: 5px;
+    font-size: 14.5px; font-weight: 500; line-height: 19px; white-space: nowrap;
+  }
+  .bar-title { font-size: 16px; font-weight: 600; flex: 1; }
+  .bar-action {
+    border: 0; background: transparent; color: var(--fg); height: 30px; padding: 0 4px;
+    font-size: 14px; font-weight: 600; display: inline-flex; align-items: center;
+  }
+
+  .scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 12px 26px; }
+  .scroll::-webkit-scrollbar { width: 0; }
+  .nav { height: 62px; flex: none; background: var(--bg); display: flex; padding: 2px 12px 14px; }
+  .nav button {
+    flex: 1; border: 0; background: transparent;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    font-size: 11px; font-weight: 500; color: var(--fg-muted);
+  }
+  .nav button.active { color: var(--fg); font-weight: 600; }
+  .fab {
+    position: absolute; right: 16px; bottom: 76px;
+    width: 48px; height: 48px; border-radius: 50%;
+    background: var(--inv-bg); color: var(--inv-fg);
+    display: grid; place-items: center; box-shadow: 0 6px 18px rgba(0,0,0,0.22);
+  }
+  .home-bar {
+    position: absolute; bottom: 5px; left: 50%; transform: translateX(-50%);
+    width: 108px; height: 4px; border-radius: 99px;
+    background: color-mix(in srgb, var(--fg) 22%, transparent); pointer-events: none; z-index: 30;
+  }
+
+  /* Todos */
+  .group { margin-bottom: 12px; }
+  .group-head {
+    width: 100%; border: 0; background: transparent; height: 32px; padding: 0 6px;
+    display: flex; align-items: center; gap: 7px; color: var(--fg-subtle);
+    font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums;
+  }
+  .cnt {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 19px; height: 18px; padding: 0 5.5px; border-radius: 5px;
+    background: var(--badge-bg); color: var(--badge-fg); font-size: 11px; font-weight: 600;
+  }
+  .chev { margin-left: auto; color: var(--fg-muted); opacity: 0.7; }
+  .card { list-style: none; background: var(--panel); border-radius: var(--r3); overflow: hidden; }
+  .item { display: flex; align-items: center; min-height: 46px; padding: 8px 12px; gap: 11px; }
+  .check {
+    width: 18px; height: 18px; flex: none; border-radius: 50%; border: 1.5px solid var(--chk);
+    display: grid; place-items: center;
+  }
+  .item-body { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
+  .item-title { font-size: 14.5px; line-height: 1.42; font-weight: 450; }
+  .note-ic { color: var(--fg-muted); opacity: 0.65; flex: none; }
+  .due {
+    margin-left: auto; flex: none; white-space: nowrap;
+    font-size: 11.5px; font-weight: 550; padding: 2px 7px; border-radius: var(--r1);
+    font-variant-numeric: tabular-nums;
+  }
+  .due.urgent { color: var(--err-fg); background: var(--err-bg); }
+  .due.soon { color: var(--warn-fg); background: var(--warn-bg); }
+
+  /* Records */
+  .day-head {
+    height: 32px; padding: 0 6px; display: flex; align-items: center;
+    font-size: 12.5px; font-weight: 600; color: var(--fg-subtle);
+  }
+  .rec-card {
+    background: var(--panel); border-radius: var(--r3); padding: 12px 13px; margin-bottom: 8px;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .rec-top { display: flex; align-items: center; gap: 8px; }
+  .rec-tag { font-size: 11.5px; font-weight: 550; padding: 2px 7px; border-radius: var(--r1); }
+  .rec-tag.blue { background: var(--blue-bg); color: var(--blue-fg); }
+  .rec-tag.green { background: var(--green-bg); color: var(--green-fg); }
+  .rec-tag.purple { background: var(--purple-bg); color: var(--purple-fg); }
+  .rec-time { margin-left: auto; font-size: 12px; color: var(--fg-muted); font-variant-numeric: tabular-nums; }
+  .rec-name { font-size: 14.5px; font-weight: 600; line-height: 1.4; }
+  .rec-desc { font-size: 13.5px; color: var(--fg-muted); line-height: 1.5; }
+  .rec-attrs { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 2px; }
+  .attr-chip {
+    display: inline-flex; align-items: center; gap: 4px;
+    font-size: 11.5px; padding: 2px 7px; border-radius: var(--r1);
+    background: var(--muted-bg); font-variant-numeric: tabular-nums;
+  }
+  .attr-chip .k { color: var(--fg-muted); font-weight: 500; }
+  .attr-chip .v { color: var(--fg); font-weight: 550; }
+  .rec-photos { display: flex; gap: 6px; margin-top: 2px; }
+  .photo { width: 64px; height: 64px; border-radius: var(--r2); flex: none; }
+
+  /* Sheets & Line-free Form Groups */
+  .backdrop {
+    position: absolute; inset: 0; z-index: 15; background: var(--backdrop);
+    display: flex; flex-direction: column; justify-content: flex-end;
+  }
+  .sheet {
+    background: var(--sheet); border-radius: var(--rsheet) var(--rsheet) 0 0;
+    max-height: 90%; display: flex; flex-direction: column; overflow: hidden;
+  }
+  .sheet-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 20px 10px; flex: none;
+  }
+  .sheet-title { font-size: 17px; font-weight: 600; }
+  .save-plain {
+    border: 0; background: transparent; color: var(--fg);
+    height: 32px; padding: 0 4px; font-size: 15px; font-weight: 600;
+  }
+  .sheet-body {
+    flex: 1; min-height: 0; overflow-y: auto;
+    padding: 6px 20px 28px; display: flex; flex-direction: column; gap: 14px;
+  }
+  .sheet-body::-webkit-scrollbar { width: 0; }
+
+  .form-group {
+    background: var(--subtle); border-radius: var(--r3); padding: 4px 0;
+    display: flex; flex-direction: column;
+  }
+  .form-row {
+    min-height: 46px; padding: 4px 14px;
+    display: flex; align-items: center; gap: 12px; font-size: 15px;
+  }
+  .lbl { width: 68px; flex: none; font-size: 14px; color: var(--fg-subtle); }
+  .lbl.k { width: 68px; color: var(--fg); font-weight: 500; }
+  .val { flex: 1; min-width: 0; color: var(--fg); font-size: 15px; font-variant-numeric: tabular-nums; }
+  .val.muted { color: var(--fg-muted); }
+  .val.flex { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .block-input {
+    width: 100%; background: var(--subtle); border-radius: var(--r3);
+    padding: 10px 12px; font-size: 14px; line-height: 1.5; color: var(--fg);
+  }
+  .block-input.area { min-height: 68px; font-size: 13.5px; }
+
+  .sec-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; padding: 0 2px; }
+  .sec-lbl { font-size: 12.5px; font-weight: 600; color: var(--fg-subtle); }
+  .add-btn {
+    border: 0; background: transparent; color: var(--fg); height: 28px; padding: 0 4px;
+    font-size: 13px; font-weight: 550; display: inline-flex; align-items: center;
+  }
+  .srow { min-height: 44px; display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--fg-subtle); }
+  .srow-val { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+  .pill-ctrl {
+    background: var(--subtle); color: var(--fg); font-size: 13.5px; font-weight: 500;
+    padding: 6px 10px; border-radius: var(--r2); font-variant-numeric: tabular-nums;
+  }
+  .sw {
+    width: 38px; height: 22px; border-radius: 99px; padding: 2px;
+    background: var(--emph-bg); display: inline-flex; align-items: center; flex: none;
+  }
+  .sw.on { background: var(--inv-bg); justify-content: flex-end; }
+  .sw-dot { width: 18px; height: 18px; border-radius: 50%; background: var(--panel); }
+  .sw.on .sw-dot { background: var(--inv-fg); }
+  .rm-btn { width: 26px; height: 26px; border: 0; background: transparent; color: var(--fg-muted); display: grid; place-items: center; flex: none; }
+  .del-btn {
+    width: 100%; height: 42px; border: 0; border-radius: var(--r3);
+    background: var(--err-bg); color: var(--err-fg); font-size: 14px; font-weight: 550; margin-top: 2px;
+  }
+
+  /* 4-column Square Tile Grid */
+  .tile-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .tile-sq {
+    aspect-ratio: 1; border-radius: var(--r3); background: var(--subtle); color: var(--fg);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+    padding: 6px; font-size: 12.5px; font-weight: 500;
+  }
+  .tile-sq.page { background: var(--panel); }
+
+  /* Template Editor (T2: single-layer card per attribute, zero nested boxes) */
+  .tpl-top { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; align-items: center; }
+  .icon-pick { width: 44px; height: 42px; border-radius: var(--r3); background: var(--subtle); display: grid; place-items: center; }
+  .opt-subrow { padding: 0 12px 9px 12px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .tag-item {
+    display: inline-flex; align-items: center; gap: 4px; background: transparent;
+    border: 1px solid color-mix(in srgb, var(--fg) 13%, transparent);
+    font-size: 12px; font-weight: 500; padding: 2px 7px; border-radius: var(--r1); color: var(--fg-2);
+  }
+  .tag-add { font-size: 12.5px; color: var(--fg-muted); padding: 2px 4px; }
+
+  /* Settings */
+  .set-sec { margin-bottom: 14px; }
+  .set-title { font-size: 12.5px; font-weight: 600; color: var(--fg-subtle); padding: 0 6px; height: 32px; display: flex; align-items: center; }
+  .set-row { min-height: 50px; padding: 0 14px; display: flex; align-items: center; justify-content: space-between; font-size: 14.5px; }
+  .set-right { display: flex; align-items: center; gap: 6px; color: var(--fg-muted); font-size: 13px; }
+</style>
+</head>
+<body class="dark studio-dark">
+
+<header class="controls">
+  <div class="brand">
+    <h1>Oh My Life · 视觉设计参考基准</h1>
+    <span>初期视觉方向参考稿（静态快照，实际以 apps/android/src/theme.ts 与 docs/设计系统.md 为准）</span>
+  </div>
+  <div class="seg" id="modeSeg">
+    <button data-mode="light">浅色模式</button>
+    <button class="active" data-mode="dark">深色模式</button>
+  </div>
+</header>
+
+<main class="grid" id="grid"></main>
+
+<script>
+const ic = {
+  settings: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>',
+  sync: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>',
+  back: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>',
+  chev: '<svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>',
+  chevR: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>',
+  note: '<svg class="note-ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 6.1H3"/><path d="M21 12.1H3"/><path d="M15.1 18H3"/></svg>',
+  todoTab: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m9 12 2 2 4-4"/></svg>',
+  recTab: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>',
+  x: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>',
+  xSm: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>',
+  plus: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>',
+  plusSm: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>',
+  trash: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>',
+  pen: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
+  dumbbell: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m6.5 6.5 11 11"/><path d="m21 21-1-1"/><path d="m3 3 1 1"/><path d="m18 22 4-4"/><path d="m2 6 4-4"/><path d="m3 10 7-7"/><path d="m14 21 7-7"/></svg>',
+  coffee: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2v2"/><path d="M14 2v2"/><path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/><path d="M6 2v2"/></svg>',
+  book: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/></svg>',
+  utensils: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>',
+  signal: '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="14" width="3" height="7" rx="1"/><rect x="8.5" y="10" width="3" height="11" rx="1"/><rect x="14" y="6" width="3" height="15" rx="1"/><rect x="19.5" y="3" width="3" height="18" rx="1" opacity="0.3"/></svg>',
+  battery: '<svg width="16" height="12" viewBox="0 0 24 16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="1.5" y="2.5" width="18" height="11" rx="2"/><rect x="4" y="5" width="12" height="6" rx="1" fill="currentColor" stroke="none"/><path d="M21.5 6v4" stroke-linecap="round"/></svg>'
+};
+
+const statusbar = `<div class="statusbar"><span>21:50</span><span class="statusbar-icons">${ic.signal}${ic.battery}</span></div>`;
+
+function todosBase(withEditor) {
+  return `
+    ${statusbar}
+    <div class="bar">
+      <button class="icon-btn" type="button">${ic.settings}</button>
+      <div class="quick">添加待办</div>
+      <button class="sync-btn" type="button">${ic.sync}<span>已同步</span></button>
+    </div>
+    <div class="scroll">
+      <section class="group">
+        <div class="group-head"><span>Lv.3</span><span class="cnt">1</span>${ic.chev}</div>
+        <ul class="card"><li class="item"><span class="check"></span><div class="item-body"><span class="item-title">春晖班</span><span class="due urgent">明天</span></div></li></ul>
+      </section>
+      <section class="group">
+        <div class="group-head"><span>Lv.2</span><span class="cnt">1</span>${ic.chev}</div>
+        <ul class="card"><li class="item"><span class="check"></span><div class="item-body"><span class="item-title">整理周末徒步路线</span>${ic.note}<span class="due soon">12月16日 15:30</span></div></li></ul>
+      </section>
+      <section class="group">
+        <div class="group-head"><span>Lv.0</span><span class="cnt">3</span>${ic.chev}</div>
+        <ul class="card">
+          <li class="item"><span class="check"></span><div class="item-body"><span class="item-title">给薄荷换个大一点的花盆</span>${ic.note}<span class="due soon">3天内</span></div></li>
+          <li class="item"><span class="check"></span><div class="item-body"><span class="item-title">买咖啡豆和燕麦奶</span><span class="due soon">12月17日 16:30</span></div></li>
+          <li class="item"><span class="check"></span><div class="item-body"><span class="item-title">做拉伸，早点休息</span></div></li>
+        </ul>
+      </section>
+      <section class="group"><div class="group-head"><span>已完成</span><span class="cnt">1</span>${ic.chevR}</div></section>
+    </div>
+    <nav class="nav">
+      <button class="active" type="button">${ic.todoTab}<span>待办</span></button>
+      <button type="button">${ic.recTab}<span>记录</span></button>
+    </nav>
+    ${withEditor ? `
+      <div class="backdrop"><div class="sheet">
+        <div class="sheet-head"><span class="sheet-title">编辑待办</span><button class="save-plain" type="button">保存</button></div>
+        <div class="sheet-body">
+          <div class="block-input" style="font-size:15.5px;font-weight:500;">整理周末徒步路线</div>
+          <div class="block-input area">看天气，确认集合地点</div>
+          <div class="form-group">
+            <div class="form-row"><span class="lbl">重要度</span><span class="val">2</span></div>
+            <div class="form-row"><span class="lbl">截止时间</span><span class="val" style="display:flex;gap:12px;"><span>2026-12-16</span><span>15:30</span></span><span class="rm-btn">${ic.xSm}</span></div>
+          </div>
+          <button class="del-btn" type="button">删除待办</button>
+        </div>
+      </div></div>
+    ` : ''}
+    <div class="home-bar"></div>
+  `;
+}
+
+function recordsBase(overlay = '') {
+  return `
+    ${statusbar}
+    <div class="bar">
+      <button class="icon-btn" type="button">${ic.settings}</button>
+      <div class="quick">筛选类型</div>
+      <button class="sync-btn" type="button">${ic.sync}<span>待上传</span></button>
+    </div>
+    <div class="scroll" style="padding-bottom:80px;">
+      <div class="day-head">今天</div>
+      <article class="rec-card">
+        <div class="rec-top"><span class="rec-tag blue">运动</span><span class="rec-time">19:10</span></div>
+        <div class="rec-name">沿河夜跑</div>
+        <div class="rec-desc">回程风有点大，最后一公里放慢了速度。</div>
+        <div class="rec-attrs">
+          <span class="attr-chip"><span class="k">项目</span><span class="v">慢跑</span></span>
+          <span class="attr-chip"><span class="k">距离</span><span class="v">5.2</span></span>
+          <span class="attr-chip"><span class="k">下雨</span><span class="v">否</span></span>
+        </div>
+        <div class="rec-photos">
+          <div class="photo" style="background:linear-gradient(135deg,#2a343d,#5d707f 60%,#c9a982);"></div>
+          <div class="photo" style="background:linear-gradient(155deg,#1d2226,#3f4b52 55%,#7c878a);"></div>
+        </div>
+      </article>
+      <article class="rec-card">
+        <div class="rec-top"><span class="rec-tag green">咖啡</span><span class="rec-time">08:20</span></div>
+        <div class="rec-name">手冲咖啡</div>
+        <div class="rec-attrs"><span class="attr-chip"><span class="k">豆子</span><span class="v">耶加雪菲</span></span></div>
+      </article>
+      <div class="day-head" style="margin-top:4px;">昨天</div>
+      <article class="rec-card">
+        <div class="rec-top"><span class="rec-tag purple">阅读</span><span class="rec-time">21:35</span></div>
+        <div class="rec-name">《山茶文具店》</div>
+        <div class="rec-desc">读完了冬天这一章。</div>
+        <div class="rec-attrs"><span class="attr-chip"><span class="k">页数</span><span class="v">32</span></span></div>
+      </article>
+    </div>
+    <div class="fab">${ic.plus}</div>
+    <nav class="nav">
+      <button type="button">${ic.todoTab}<span>待办</span></button>
+      <button class="active" type="button">${ic.recTab}<span>记录</span></button>
+    </nav>
+    ${overlay}
+    <div class="home-bar"></div>
+  `;
+}
+
+const recordEditorOverlay = `
+  <div class="backdrop"><div class="sheet">
+    <div class="sheet-head"><span class="sheet-title">编辑记录</span><button class="save-plain" type="button">保存</button></div>
+    <div class="sheet-body">
+      <div class="form-group">
+        <div class="form-row"><span class="lbl">时间</span><span class="val">2026-12-15 19:10</span></div>
+        <div class="form-row"><span class="lbl">类型</span><span class="val">运动</span></div>
+        <div class="form-row"><span class="lbl">名称</span><span class="val" style="font-weight:500;">沿河夜跑</span></div>
+      </div>
+      <div class="block-input area">回程风有点大，最后一公里放慢了速度。</div>
+      <div>
+        <div class="sec-row"><span class="sec-lbl">属性</span><button class="add-btn" type="button">添加</button></div>
+        <div class="form-group">
+          <div class="form-row"><span class="lbl k">项目</span><span class="val">慢跑</span><span class="rm-btn">${ic.xSm}</span></div>
+          <div class="form-row"><span class="lbl k">距离</span><span class="val">5.2</span><span class="rm-btn">${ic.xSm}</span></div>
+          <div class="form-row"><span class="lbl k">下雨</span><span class="val" style="display:flex;align-items:center;gap:8px;"><span class="sw"><span class="sw-dot"></span></span><span style="font-size:13.5px;color:var(--fg-muted);">否</span></span><span class="rm-btn">${ic.xSm}</span></div>
+        </div>
+      </div>
+      <button class="del-btn" type="button">删除记录</button>
+    </div>
+  </div></div>
+`;
+
+const pickerOverlay = `
+  <div class="backdrop"><div class="sheet">
+    <div class="sheet-head"><span class="sheet-title">选择类型</span></div>
+    <div class="sheet-body" style="padding-bottom:30px;">
+      <div class="tile-grid-4">
+        <div class="tile-sq">${ic.pen}<span>自由</span></div>
+        <div class="tile-sq">${ic.dumbbell}<span>运动</span></div>
+        <div class="tile-sq">${ic.coffee}<span>咖啡</span></div>
+        <div class="tile-sq">${ic.book}<span>阅读</span></div>
+        <div class="tile-sq">${ic.utensils}<span>餐饮</span></div>
+      </div>
+    </div>
+  </div></div>
+`;
+
+function templatesScreen() {
+  return `
+    ${statusbar}
+    <div class="bar">
+      <button class="icon-btn" type="button">${ic.back}</button>
+      <span class="bar-title">类型模板</span>
+      <button class="bar-action" type="button">添加</button>
+    </div>
+    <div class="scroll">
+      <div class="tile-grid-4">
+        <div class="tile-sq page">${ic.dumbbell}<span>运动</span></div>
+        <div class="tile-sq page">${ic.coffee}<span>咖啡</span></div>
+        <div class="tile-sq page">${ic.book}<span>阅读</span></div>
+        <div class="tile-sq page">${ic.utensils}<span>餐饮</span></div>
+      </div>
+    </div>
+    <div class="backdrop"><div class="sheet">
+      <div class="sheet-head"><span class="sheet-title">编辑模板</span><button class="save-plain" type="button">保存</button></div>
+      <div class="sheet-body">
+        <div class="tpl-top">
+          <div class="icon-pick">${ic.dumbbell}</div>
+          <div class="form-group" style="padding:1px 0;"><div class="form-row"><span class="lbl" style="width:44px;">类型</span><span class="val muted">运动</span></div></div>
+        </div>
+        <div>
+          <div class="sec-row"><span class="sec-lbl">预置属性</span><button class="add-btn" type="button">添加</button></div>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <div class="form-group">
+              <div class="form-row"><span class="lbl">选项</span><span class="val" style="font-weight:500;">项目</span><span class="rm-btn">${ic.xSm}</span></div>
+              <div class="opt-subrow">
+                <span class="tag-item">慢跑 ${ic.xSm}</span>
+                <span class="tag-item">骑行 ${ic.xSm}</span>
+                <span class="tag-add">输入选项后回车…</span>
+              </div>
+            </div>
+            <div class="form-group">
+              <div class="form-row"><span class="lbl">数值</span><span class="val" style="font-weight:500;">距离</span><span class="rm-btn">${ic.xSm}</span></div>
+            </div>
+          </div>
+        </div>
+        <button class="del-btn" type="button">删除模板</button>
+      </div>
+    </div></div>
+    <div class="home-bar"></div>
+  `;
+}
+
+function settingsScreen() {
+  return `
+    ${statusbar}
+    <div class="bar"><button class="icon-btn" type="button">${ic.back}</button><span class="bar-title">设置</span></div>
+    <div class="scroll">
+      <section class="set-sec">
+        <div class="set-title">通用</div>
+        <div class="card">
+          <div class="set-row"><span>云端配置</span><span class="set-right">暂未开放</span></div>
+          <div class="set-row"><span>深色模式</span><span class="sw on"><span class="sw-dot"></span></span></div>
+        </div>
+      </section>
+      <section class="set-sec">
+        <div class="set-title">记录</div>
+        <div class="card">
+          <div class="set-row"><span>类型模板</span><span class="set-right">${ic.chevR}</span></div>
+        </div>
+      </section>
+    </div>
+    <div class="home-bar"></div>
+  `;
+}
+
+const screens = [
+  { label: '待办列表', html: todosBase(false) },
+  { label: '编辑待办', html: todosBase(true) },
+  { label: '记录时间线', html: recordsBase() },
+  { label: '编辑记录（无横线分组表单）', html: recordsBase(recordEditorOverlay) },
+  { label: '选择类型（4 列瓷砖）', html: recordsBase(pickerOverlay) },
+  { label: '模板管理与编辑模板', html: templatesScreen() },
+  { label: '设置', html: settingsScreen() }
+];
+
+document.getElementById('grid').innerHTML = screens.map(s => `
+  <div class="col">
+    <div class="col-label">${s.label}</div>
+    <div class="phone"><div class="app">${s.html}</div></div>
+  </div>
+`).join('');
+
+document.getElementById('modeSeg').addEventListener('click', e => {
+  const btn = e.target.closest('button[data-mode]');
+  if (!btn) return;
+  const dark = btn.dataset.mode === 'dark';
+  document.body.classList.toggle('dark', dark);
+  document.body.classList.toggle('studio-dark', dark);
+  document.querySelectorAll('#modeSeg button').forEach(b => b.classList.toggle('active', b === btn));
+});
+</script>
+</body>
+</html>

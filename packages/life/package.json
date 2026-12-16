@@ -1,0 +1,16 @@
+{
+  "name": "life",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@capacitor/filesystem": "8.1.6",
+    "sqlite-sync": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}

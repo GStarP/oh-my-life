@@ -1,0 +1,179 @@
+import { Preferences } from '@capacitor/preferences'
+import { registerPlugin, SystemBars, SystemBarsStyle } from '@capacitor/core'
+import { QueryClient } from '@tanstack/react-query'
+import { atom, getDefaultStore } from 'jotai'
+import { createLife, type LifeRecord, type Template } from 'life'
+import { loadCloudConfig, parseCloud, saveCloudConfig, type CloudConfig } from './cloud'
+import { clearImageCache } from './images'
+
+export const life = createLife({ local_dir: 'life', bucket: null })
+export const queries = new QueryClient({
+  defaultOptions: { queries: {
+    networkMode: 'always', staleTime: Infinity, retry: false,
+    refetchOnWindowFocus: false, refetchOnReconnect: false,
+  } },
+})
+
+export type SyncStatus = Awaited<ReturnType<typeof life.check>>
+export type SyncStage = 'check' | 'upload' | 'download' | 'list' | 'uploadImages' | 'downloadImages' | 'cleanup'
+export type SyncProgress = { stage: SyncStage, current: number, total: number }
+export type SyncChoice = 'upload' | 'download' | 'cancel'
+export type SyncModal =
+  | null
+  | { kind: 'progress', progress: SyncProgress }
+  | { kind: 'conflict', resolve: (choice: SyncChoice) => void }
+export type SyncState =
+  | { kind: 'unconfigured' }
+  | { kind: 'checking', previous?: SyncStatus }
+  | { kind: 'ready', status: SyncStatus }
+  | { kind: 'error', message: string, previous?: SyncStatus }
+
+export const tabAtom = atom<'todos' | 'records'>('todos')
+export const cloudAtom = atom<CloudConfig | null>(null)
+export const syncStateAtom = atom<SyncState>({ kind: 'unconfigured' })
+export const pendingImagesAtom = atom(false)
+export const syncModalAtom = atom<SyncModal>(null)
+export const imageRevisionAtom = atom(0)
+export const settingsAtom = atom(false)
+export const cloudPageAtom = atom(false)
+export const cloudConfirmAtom = atom<CloudConfig | null>(null)
+export const cloudBusyAtom = atom(false)
+export const templatesAtom = atom(false)
+export const recordSheetAtom = atom<null | 'choose' | { kind: 'record', item?: LifeRecord, template?: Template } | { kind: 'template', template?: Template }>(null)
+export const recordBusyAtom = atom(false)
+export const removalAtom = atom<null | 'delete' | { kind: 'field' | 'image', index: number }>(null)
+export const previewAtom = atom<string | null>(null)
+export const noticeAtom = atom('')
+export const editorAtom = atom<number | null>(null)
+export const confirmAtom = atom(false)
+export const darkAtom = atom(false)
+export const errorAtom = atom('')
+const store = getDefaultStore()
+
+let configGen = 0
+let mutationGen = 0
+let checkSeq = 0
+
+export function report(error: unknown) {
+  store.set(errorAtom, error instanceof Error ? error.message : String(error))
+}
+
+export function bumpImageRevision() {
+  store.set(imageRevisionAtom, n => n + 1)
+}
+
+export function bumpSyncEpoch() {
+  checkSeq++
+}
+
+export async function setPendingImages(pending: boolean) {
+  store.set(pendingImagesAtom, pending)
+  if (pending) await Preferences.set({ key: 'sync_pending_images', value: '1' })
+  else await Preferences.remove({ key: 'sync_pending_images' })
+}
+
+function knownStatus(state: SyncState): SyncStatus | undefined {
+  if (state.kind === 'ready') return state.status
+  if (state.kind === 'checking' || state.kind === 'error') return state.previous
+  return undefined
+}
+
+export function onLocalMutation() {
+  mutationGen++
+  if (!store.get(cloudAtom)) return
+  const prev = knownStatus(store.get(syncStateAtom))
+  const next: SyncStatus = prev === 'remote_changed' || prev === 'conflict' ? 'conflict' : 'local_changed'
+  store.set(syncStateAtom, { kind: 'ready', status: next })
+}
+
+export async function refreshSyncStatus(options?: { manual?: boolean }) {
+  if (!store.get(cloudAtom)) {
+    store.set(syncStateAtom, { kind: 'unconfigured' })
+    return
+  }
+  const myConfig = configGen
+  const myMutation = mutationGen
+  const myCheck = ++checkSeq
+  const previous = knownStatus(store.get(syncStateAtom))
+  store.set(syncStateAtom, { kind: 'checking', previous })
+  try {
+    const result = await life.check()
+    if (myConfig !== configGen || myCheck !== checkSeq) return
+    if (myMutation !== mutationGen) {
+      const next: SyncStatus = result === 'remote_changed' || result === 'conflict' ? 'conflict' : 'local_changed'
+      store.set(syncStateAtom, { kind: 'ready', status: next })
+      return
+    }
+    store.set(syncStateAtom, { kind: 'ready', status: result })
+  } catch (error) {
+    if (myConfig !== configGen || myCheck !== checkSeq) return
+    if (myMutation !== mutationGen) return
+    const message = error instanceof Error ? error.message : String(error)
+    store.set(syncStateAtom, { kind: 'error', message, previous })
+    if (options?.manual) report('无法检查云端状态：' + message)
+    else store.set(noticeAtom, '无法检查云端状态')
+  }
+}
+
+export async function loadCloud() {
+  const [saved, pending] = await Promise.all([
+    loadCloudConfig(),
+    Preferences.get({ key: 'sync_pending_images' }),
+  ])
+  store.set(pendingImagesAtom, pending.value === '1')
+  if (!saved) {
+    store.set(cloudAtom, null)
+    store.set(syncStateAtom, { kind: 'unconfigured' })
+    return
+  }
+  const { config, store: bucket } = parseCloud(saved)
+  await life.configure(bucket)
+  store.set(cloudAtom, config)
+  store.set(syncStateAtom, { kind: 'checking' })
+}
+
+export async function applyCloud(next: CloudConfig, switchSource: boolean) {
+  const { config, store: bucket } = parseCloud(next)
+  configGen++
+  mutationGen++
+  checkSeq++
+  if (switchSource) {
+    await life.reset(bucket)
+    await clearImageCache()
+    await setPendingImages(false)
+    bumpImageRevision()
+  } else {
+    await life.configure(bucket)
+  }
+  await saveCloudConfig(config)
+  store.set(cloudAtom, config)
+  store.set(syncStateAtom, { kind: 'checking' })
+  void refreshSyncStatus()
+}
+
+const appearance = registerPlugin<{
+  apply(options: { dark: boolean }): Promise<void>
+  keepAwake(options: { awake: boolean }): Promise<void>
+}>('Appearance')
+
+export async function setKeepAwake(awake: boolean) {
+  await appearance.keepAwake({ awake }).catch(() => {})
+}
+
+function theme(dark: boolean) {
+  document.documentElement.classList.toggle('dark', dark)
+  document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
+  store.set(darkAtom, dark)
+  void appearance.apply({ dark })
+    .then(() => SystemBars.setStyle({ style: dark ? SystemBarsStyle.Dark : SystemBarsStyle.Light }))
+    .catch(report)
+}
+
+export async function loadTheme() {
+  theme((await Preferences.get({ key: 'dark' })).value === '1')
+}
+
+export function setDark(dark: boolean) {
+  theme(dark)
+  void Preferences.set({ key: 'dark', value: dark ? '1' : '0' }).catch(report)
+}

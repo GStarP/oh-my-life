@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Oh My Life</string>
+    <string name="title_activity_main">Oh My Life</string>
+    <string name="package_name">app.ohmylife.android</string>
+    <string name="custom_url_scheme">app.ohmylife.android</string>
+</resources>

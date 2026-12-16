@@ -1,0 +1,134 @@
+import type { Database, Replica } from 'sqlite-sync'
+import schema from '../schema.sql?raw'
+
+export const version = Number(schema.match(/PRAGMA user_version = (\d+);/)?.[1])
+export type Change = 'todos' | 'records' | 'records.templates' | 'database'
+export type Access = ReturnType<typeof access>
+
+export async function rows<T>(db: Database, sql: string, params: unknown[] = []): Promise<T[]> {
+  return (await db.query(sql, params)).values as T[] ?? []
+}
+
+export async function run(db: Database, sql: string, params: unknown[] = []) {
+  const result = (await db.run(sql, params, false)).changes
+  if (!result?.changes) throw Error('目标不存在')
+  return result
+}
+
+async function initialize(db: Database) {
+  const [{ user_version }] = await rows<{ user_version: number }>(db, 'PRAGMA user_version')
+  if (user_version !== 0) return user_version
+  if ((await rows(db, "SELECT 1 FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' LIMIT 1")).length)
+    throw Error('无法识别本地数据库')
+  try {
+    await db.execute(schema, false)
+  } catch (error) {
+    if ((await db.isTransactionActive()).result) await db.rollbackTransaction()
+    throw error
+  }
+  return version
+}
+
+export function access(replica: Replica) {
+  const listeners = new Set<(change: Change) => void>()
+  let pending = Promise.resolve()
+  let syncing = false
+  let initialized: Database | undefined
+
+  function queue<T>(task: () => Promise<T>) {
+    const result = pending.then(task)
+    pending = result.then(() => {}, () => {})
+    return result
+  }
+
+  function notify(change: Change) {
+    for (const listener of listeners) {
+      try { listener(change) } catch (error) { console.error(error) }
+    }
+  }
+
+  async function current(allowOld = false) {
+    const db = await replica.getDatabase()
+    if (db !== initialized) {
+      const actual = await initialize(db)
+      if (actual > version) throw Error('请升级应用')
+      if (actual !== version) {
+        if (allowOld && actual > 0) return null
+        throw Error('请先下载新版数据库')
+      }
+      initialized = db
+    }
+    return db
+  }
+
+  function read<T>(task: (db: Database) => Promise<T>) {
+    return queue(async () => task((await current())!))
+  }
+
+  function write<T>(change: Change, task: (db: Database) => Promise<T>,
+                    after?: (db: Database) => Promise<void>) {
+    if (syncing) return Promise.reject<T>(Error('正在同步'))
+    return read(async db => {
+      await db.beginTransaction()
+      let result: T
+      let changed: boolean
+      try {
+        const count = async () => (await rows<{ n: number }>(db, 'SELECT total_changes() AS n'))[0].n
+        const before = await count()
+        result = await task(db)
+        changed = await count() !== before
+        await db.commitTransaction()
+      } catch (error) {
+        if ((await db.isTransactionActive()).result) await db.rollbackTransaction()
+        throw error
+      }
+      if (changed) {
+        notify(change)
+        // Failed file reclamation can be retried during sync. The SQL commit already succeeded.
+        if (after) await after(db).catch(error => console.warn(error))
+      }
+      return result
+    })
+  }
+
+  return {
+    read, write,
+    subscribe(listener: (change: Change) => void) {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+    async check() {
+      if (syncing) throw Error('正在同步')
+      await queue(() => current())
+      return replica.check()
+    },
+    async duringSync<T>(task: (old: boolean) => Promise<T>) {
+      if (syncing) throw Error('正在同步')
+      syncing = true
+      try {
+        const db = await queue(() => current(true))
+        return await task(db === null)
+      } finally {
+        syncing = false
+      }
+    },
+    download: () => queue(async () => {
+      await replica.download()
+      await current()
+      notify('database')
+    }),
+    async reset(task: () => Promise<void>) {
+      if (syncing) throw Error('正在同步')
+      syncing = true
+      try {
+        await queue(async () => {
+          await task()
+          initialized = undefined
+        })
+        notify('database')
+      } finally {
+        syncing = false
+      }
+    },
+  }
+}

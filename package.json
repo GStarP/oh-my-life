@@ -1,0 +1,12 @@
+{
+  "name": "oh-my-life",
+  "private": true,
+  "packageManager": "pnpm@12.15.0",
+  "scripts": {
+    "check": "pnpm -r check",
+    "test:sync": "pnpm --filter sqlite-sync test:android",
+    "test:life": "pnpm --filter sqlite-sync test:android life",
+    "apk": "pnpm --filter oh-my-life-android apk",
+    "test:ui": "pnpm --filter oh-my-life-android test:ui"
+  }
+}

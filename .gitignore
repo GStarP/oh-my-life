@@ -1,0 +1,7 @@
+.DS_Store
+.env
+node_modules/
+packages/sqlite-sync/android/
+packages/sqlite-sync/dist/
+apps/android/dist/
+artifacts/
