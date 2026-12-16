@@ -607,7 +607,27 @@ try {
     assert.equal(await page.getByText('同秒记录-51', { exact: true }).count(), 0)
     await label('筛选类型').fill('')
     await label('筛选类型').press('Enter')
-    console.log('52条同秒跨页带图分页、筛选与切换滚动位置保留通过')
+    await wait(250)
+
+    // 顶部日期栏、右侧月份抽屉、系统返回关闭、按月跳转与向上无缝滚动
+    await label('选择月份').click()
+    await text('选择月份').waitFor()
+    back()
+    await text('选择月份').waitFor({ state: 'hidden' })
+    await label('选择月份').click()
+    await text('选择月份').waitFor()
+    const jun2024 = label('2024年6月')
+    assert.ok((await jun2024.innerText()).includes('52条'))
+    await jun2024.click()
+    await text('选择月份').waitFor({ state: 'hidden' })
+    await text('2024年6月1日').first().waitFor()
+    await text('同秒记录-52').waitFor()
+    const jumpTop = await scrollEl.evaluate(el => el.scrollTop)
+    assert.ok(jumpTop > 0, `预期跳至历史月后保留上方缓冲以便上滑，实际 scrollTop=${jumpTop}`)
+    await scrollEl.evaluate(el => { el.scrollTop = 0 })
+    await wait(250)
+    await text('带图记录一改').waitFor()
+    console.log('52条同秒跨页带图分页、筛选、按月跳转与切换滚动位置保留通过')
   })
   }
 

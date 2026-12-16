@@ -10,7 +10,7 @@ import { RecordSheet } from './RecordSheet'
 import { SyncDialog } from './SyncDialog'
 import {
   bumpImageRevision, cloudAtom, cloudBusyAtom, cloudConfirmAtom, cloudPageAtom, confirmAtom, darkAtom,
-  editorAtom, errorAtom, life, noticeAtom, onLocalMutation, previewAtom, queries, recordBusyAtom,
+  editorAtom, errorAtom, life, monthPickerAtom, noticeAtom, onLocalMutation, previewAtom, queries, recordBusyAtom,
   recordPickerAtom, recordSheetAtom, refreshSyncStatus, removalAtom, setDark, settingsAtom, syncModalAtom, tabAtom, templatesAtom,
 } from './state'
 import { Todos } from './Todos'
@@ -30,6 +30,7 @@ function back() {
   else if (store.get(removalAtom) !== null) store.set(removalAtom, null)
   else if (store.get(recordPickerAtom) !== null) store.set(recordPickerAtom, null)
   else if (store.get(recordSheetAtom)) store.set(recordSheetAtom, null)
+  else if (store.get(monthPickerAtom)) store.set(monthPickerAtom, false)
   else if (store.get(templatesAtom)) store.set(templatesAtom, false)
   else if (store.get(cloudPageAtom)) store.set(cloudPageAtom, false)
   else if (store.get(confirmAtom)) store.set(confirmAtom, false)

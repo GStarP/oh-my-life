@@ -21,33 +21,77 @@ export type RecordInput = Partial<Omit<Base, 'occurred_at'>> & {
   attributes?: Record<string, Attributes[string] | null>
   images?: ImageInput[]
 }
-type Cursor = Pick<Base, 'occurred_at' | 'id'>
-type Query = { type?: string, limit?: number, cursor?: Cursor }
+export interface MonthCount {
+  month: string
+  count: number
+}
 
-async function page(db: Database, { type, limit = 50, cursor }: Query) {
+type Cursor = Pick<Base, 'occurred_at' | 'id'>
+type Query = { type?: string, limit?: number, cursor?: Cursor, direction?: 'older' | 'newer', month?: string }
+
+async function typeCondition(db: Database, type: string | undefined, conditions: string[], params: unknown[]) {
+  const filter = type?.trim().toLowerCase()
+  if (!filter) return
+  const types = (await rows<{ type: string }>(db, 'SELECT DISTINCT type FROM records'))
+    .map(t => t.type).filter(t => t.trim().toLowerCase() === filter)
+  conditions.push('type IN (SELECT value FROM json_each(?))')
+  params.push(JSON.stringify(types))
+}
+
+function nextMonthStart(month: string) {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw Error('无效月份')
+  const year = Number(month.slice(0, 4))
+  const m = Number(month.slice(5, 7))
+  return m === 12
+    ? `${String(year + 1).padStart(4, '0')}-01-01 00:00:00`
+    : `${month.slice(0, 4)}-${String(m + 1).padStart(2, '0')}-01 00:00:00`
+}
+
+async function page(db: Database, { type, limit = 50, cursor, direction = 'older', month }: Query) {
   if (!Number.isSafeInteger(limit) || limit <= 0) throw Error('无效分页大小')
   const conditions: string[] = []
   const params: unknown[] = []
-  const filter = type?.trim().toLowerCase()
-  if (filter) {
-    const types = (await rows<{ type: string }>(db, 'SELECT DISTINCT type FROM records'))
-      .map(t => t.type).filter(t => t.trim().toLowerCase() === filter)
-    conditions.push('type IN (SELECT value FROM json_each(?))')
-    params.push(JSON.stringify(types))
-  }
-  if (cursor) {
-    conditions.push('(occurred_at, id) < (?, ?)')
+  await typeCondition(db, type, conditions, params)
+  if (direction === 'newer') {
+    if (!cursor) throw Error('缺少分页游标')
+    conditions.push('(occurred_at, id) > (?, ?)')
     params.push(timestamp(cursor.occurred_at), cursor.id)
+  } else {
+    if (month !== undefined) {
+      conditions.push('occurred_at < ?')
+      params.push(nextMonthStart(month))
+    }
+    if (cursor) {
+      conditions.push('(occurred_at, id) < (?, ?)')
+      params.push(timestamp(cursor.occurred_at), cursor.id)
+    }
   }
   const where = conditions.length ? 'WHERE ' + conditions.join(' AND ') : ''
+  const order = direction === 'newer' ? 'occurred_at ASC, id ASC' : 'occurred_at DESC, id DESC'
   const list = await rows<Row & { images: string }>(db, `SELECT r.*,
     (SELECT json_group_array(sha256 ORDER BY position) FROM record_images WHERE record_id=r.id) AS images
-    FROM records r ${where} ORDER BY occurred_at DESC, id DESC LIMIT ?`, [...params, limit + 1])
-  const items = list.slice(0, limit).map<LifeRecord>(row => ({
+    FROM records r ${where} ORDER BY ${order} LIMIT ?`, [...params, limit + 1])
+  const hasMore = list.length > limit
+  const sliced = list.slice(0, limit)
+  if (direction === 'newer') sliced.reverse()
+  const items = sliced.map<LifeRecord>(row => ({
     ...row, attributes: JSON.parse(row.attributes), images: JSON.parse(row.images),
   }))
+  if (direction === 'newer') {
+    const first = items[0]
+    return { items, next: undefined, prev: hasMore && first ? { occurred_at: first.occurred_at, id: first.id } : undefined }
+  }
   const last = items.at(-1)
-  return { items, next: list.length > limit && last ? { occurred_at: last.occurred_at, id: last.id } : undefined }
+  return { items, next: hasMore && last ? { occurred_at: last.occurred_at, id: last.id } : undefined, prev: undefined }
+}
+
+async function monthCounts(db: Database, { type }: { type?: string } = {}) {
+  const conditions: string[] = []
+  const params: unknown[] = []
+  await typeCondition(db, type, conditions, params)
+  const where = conditions.length ? 'WHERE ' + conditions.join(' AND ') : ''
+  return rows<MonthCount>(db, `SELECT substr(occurred_at, 1, 7) AS month, COUNT(*) AS count
+    FROM records ${where} GROUP BY substr(occurred_at, 1, 7) ORDER BY month DESC`, params)
 }
 
 async function references(db: Database, id: number) {
@@ -67,6 +111,7 @@ export function records(api: Access, images: Images) {
     templates: templates(api),
     images: { get: images.get },
     list: (query: Query = {}) => api.read(db => page(db, query)),
+    months: (query: { type?: string } = {}) => api.read(db => monthCounts(db, query)),
     save(input: RecordInput) {
       let removed: string[] = []
       return api.write('records', async db => {

@@ -138,6 +138,9 @@ const config = defineConfig({
             bottom: {
               content: { maxW: 'full', borderTopRadius: '2xl', maxH: '92dvh' },
             },
+            end: {
+              content: { w: '72%', maxW: '72', borderLeftRadius: '2xl', pt: 'var(--top)' },
+            },
           },
         },
       },

@@ -39,6 +39,7 @@ export const cloudPageAtom = atom(false)
 export const cloudConfirmAtom = atom<CloudConfig | null>(null)
 export const cloudBusyAtom = atom(false)
 export const templatesAtom = atom(false)
+export const monthPickerAtom = atom(false)
 export type RecordPicker = null | 'addField' | 'icon' | { kind: 'option', index: number }
 export const recordSheetAtom = atom<null | 'choose' | { kind: 'record', item?: LifeRecord, template?: Template } | { kind: 'template', template?: Template }>(null)
 export const recordPickerAtom = atom<RecordPicker>(null)

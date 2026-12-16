@@ -123,6 +123,24 @@ export async function records() {
   const second = await r.list({ type:'äbc', cursor:first.next })
   equal([first.items.length, second.items.length, second.next], [50,2,undefined])
   equal(new Set([...first.items,...second.items].map(t => t.id)).size,52)
+  // Verify monthly counts, month jump and upward pagination across months.
+  await r.save({ occurred_at: '2025-08-10 09:00:00', type: 'Äbc', name: 'old-aug' })
+  await r.save({ occurred_at: '2025-12-31 23:59:59', type: 'Äbc', name: 'old-dec' })
+  equal(await r.months({ type: 'äbc' }), [
+    { month: '2026-12', count: 52 },
+    { month: '2025-12', count: 1 },
+    { month: '2025-08', count: 1 },
+  ])
+  await fails(r.list({ month: '2025-13' }), '无效月份')
+  await fails(r.list({ direction: 'newer' }), '缺少分页游标')
+  const decJump = await r.list({ type: 'äbc', month: '2025-12' })
+  equal(decJump.items.map(item => item.name), ['old-dec', 'old-aug'])
+  const newerPage = await r.list({ type: 'äbc', cursor: decJump.items[0], direction: 'newer', limit: 20 })
+  equal(newerPage.items.length, 20)
+  equal(Boolean(newerPage.prev), true)
+  equal(newerPage.items[0].id > newerPage.items[19].id, true)
+  const newerRest = await r.list({ type: 'äbc', cursor: newerPage.prev, direction: 'newer', limit: 50 })
+  equal([newerRest.items.length, newerRest.prev], [32, undefined])
   // Verify reset clears local DB, images and baseline and emits database notification.
   const resettable = createLife({ local_dir: 'reset_local', bucket: null })
   let resetEvents = 0

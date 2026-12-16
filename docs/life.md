@@ -20,13 +20,13 @@ const life = createLife({
 | 入口 | 操作 | 职责 |
 | --- | --- | --- |
 | `life.todos` | `list()`、`create(input)`、`update(id, changes)`、`delete(id)`、`move(id, target)` | 计算截止状态、分组排序和移动结果。客户端将拖动手势转换为目标位置 |
-| `life.records` | `list({ type, cursor, limit })`、`save(record)`、`delete(id)` | 分页筛选、模板匹配、属性校验和[图片引用](#图片引用) |
+| `life.records` | `list({ type, cursor, direction, month, limit })`、`months({ type })`、`save(record)`、`delete(id)` | 双向分页、按月定位与月度计数、模板匹配、属性校验和[图片引用](#图片引用) |
 | `life.records.templates` | `list()`、`save(template)`、`delete(type)` | 校验类型和预置属性，按[类型模板规则](产品.md#类型模板)保存 |
 | `life.records.images` | `get(sha256)` | 读取原图。客户端负责选图、解码和压缩，随记录提交处理后的图片 |
 | `life` | [手动同步](架构.md#android-手动同步) | 协调数据库、图片和业务访问，向客户端报告进度并请求冲突选择；提供 `configure(bucket)` 轮换配置、`reset(bucket)` 换源清理与只读 `verifyBucket(bucket, prefix)` 验证 |
 
 - `todos.create({ title })` 返回新 ID。更新完成状态传 `{ completed: true }`。移动目标是 `'highest'` 或 `{ id, side: 'before' | 'after' }`。列表返回截止提示，跨时间边界时可用 `deadline(due_at, now)` 重算。
-- 记录列表返回 `{ items, next }`，下一页传 `cursor: next`。保存返回记录 ID。`occurred_at` 可用 `nowAtEight()` 初始化。模板仅作录入帮填，不锁定类型和属性：新建时传 `editFields(undefined, template)` 预填字段，编辑时按类型原文匹配模板调用 `editFields(record.attributes, template)` 为同名选项属性附加建议值。
+- 记录列表返回 `{ items, next, prev }`。默认向更早翻页（`direction: 'older'`），下一页传 `cursor: next`，按月定位传 `month: 'YYYY-MM'`（筛选 `occurred_at` 早于次月零点）；向更新翻页传 `direction: 'newer'` 和 `cursor: prev`，返回结果仍保持降序。`records.months({ type })` 按月降序返回当前筛选下有记录的 `{ month, count }`。保存返回记录 ID。`occurred_at` 可用 `nowAtEight()` 初始化。模板仅作录入帮填，不锁定类型和属性：新建时传 `editFields(undefined, template)` 预填字段，编辑时按类型原文匹配模板调用 `editFields(record.attributes, template)` 为同名选项属性附加建议值。
 - 记录和模板按表单整体保存。记录无 ID 时新建，有 ID 时只更新对应记录。`images` 按最终顺序混排已有摘要和新图 `{ base64 }`，省略表示无图。`images.get` 返回原图 Base64，不带数据 URL 前缀。
 - 模板输入用 `mode` 区分 `create` 和 `edit`。新建时同名报错，编辑时按原类型定位，只更新图标和预置属性。记录或模板的编辑目标已不存在时返回错误，避免重新创建已删除的数据。
 
@@ -70,7 +70,7 @@ SQLite 约束列类型、必填项、主外键、JSON 外层结构和作为文�
 
 ### 记录与模板
 
-- [时间线](产品.md#浏览与筛选)按 `occurred_at DESC, id DESC` 取数。下一页增加条件 `(occurred_at, id) < (?, ?)`，参数取上一页末条的发生时间和整数 ID。时间相同时用 ID 区分记录。
+- [时间线](产品.md#浏览与筛选)按 `occurred_at DESC, id DESC` 取数。向更早翻页增加条件 `(occurred_at, id) < (?, ?)`，按月定位增加 `occurred_at < 次月零点`；向更新翻页按 `occurred_at ASC, id ASC` 查询 `(occurred_at, id) > (?, ?)` 后反序返回。时间相同时用 ID 区分记录。按月汇总直接按 `substr(occurred_at, 1, 7)` 分组计数。
 - `type` 可自由录入，预期不同取值较少。用 `records_by_type` 索引支持按类型浏览时间线，`name` 不建索引。
 - 类型筛选先取 `SELECT DISTINCT type FROM records`，用 `trim().toLowerCase()` 比较输入与类型，得到匹配的原文。按原文集合过滤后再分页。没有匹配就返回空列表，空查询则省略筛选。这样可处理非 ASCII 字母，也无需维护额外的搜索字段。
 - 编辑记录时按类型原文匹配模板。模板按 `created_at ASC, type ASC` 排列。修改模板保留创建时间，重建时写入新的创建时间。`icon` 保存[图标列表](../packages/life/src/templates.ts)中的名称。
