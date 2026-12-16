@@ -1,15 +1,15 @@
 import {
-  Box, Button, chakra, Combobox, createListCollection, Dialog, Drawer, Grid, HStack,
-  Icon, IconButton, Menu, Popover, Portal, Stack, Switch, TagsInput, Text, Textarea,
+  Box, Button, chakra, Dialog, Drawer, Grid, HStack,
+  Icon, IconButton, Input, Portal, Stack, Switch, TagsInput, Text, Textarea,
 } from '@chakra-ui/react'
 import { getDefaultStore, useAtom, useSetAtom, type ExtractAtomValue } from 'jotai'
 import { editFields, icons, nowAtEight, type Field } from 'life'
-import { Scroll, X } from 'lucide-react'
+import { Check, Scroll, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { encodeImage, pickImages, releaseImages, type EditableImage } from './images'
 import { ImageStrip } from './RecordImages'
 import { SymbolIcon, useTemplates } from './Records'
-import { life, noticeAtom, previewAtom, recordBusyAtom, recordSheetAtom, removalAtom } from './state'
+import { life, noticeAtom, previewAtom, recordBusyAtom, recordPickerAtom, recordSheetAtom, removalAtom } from './state'
 import { FormLabel, FormRow, PickerText, PlainAction, PlainInput, TileButton } from './ui'
 
 type Sheet = NonNullable<ExtractAtomValue<typeof recordSheetAtom>>
@@ -27,42 +27,14 @@ function values(fields: Draft[]) {
   }))
 }
 
-function OptionInput({ options, value, onChange }: { options: string[], value: string, onChange: (v: string) => void }) {
-  const collection = createListCollection({ items: options.map(o => ({ label: o, value: o })) })
-  return <Combobox.Root collection={collection} value={value ? [value] : []} inputValue={value}
-    allowCustomValue openOnClick flex="1" minW="0"
-    onValueChange={d => onChange(d.value[0] ?? '')}
-    onInputValueChange={d => onChange(d.inputValue)}>
-    <Combobox.Control>
-      <Combobox.Input aria-label="属性值" placeholder="选择或输入"
-        bg="transparent" borderWidth="0" px="0" h="10" textStyle="md" color="fg"
-        _focusVisible={{ outline: 'none', boxShadow: 'none' }} />
-    </Combobox.Control>
-    <Portal>
-      <Combobox.Positioner zIndex="2000">
-        <Combobox.Content bg="bg.panel" borderRadius="l3" p="1" boxShadow="lg">
-          <Combobox.Empty px="3" py="2" textStyle="sm" color="fg.muted">没有匹配的选项</Combobox.Empty>
-          <Combobox.List>
-            {options.map(option =>
-              <Combobox.Item key={option} item={{ label: option, value: option }}
-                px="3" py="2" borderRadius="l2" textStyle="sm">
-                <Combobox.ItemText>{option}</Combobox.ItemText>
-                <Combobox.ItemIndicator />
-              </Combobox.Item>)}
-          </Combobox.List>
-        </Combobox.Content>
-      </Combobox.Positioner>
-    </Portal>
-  </Combobox.Root>
-}
-
 export function RecordSheet({ sheet }: { sheet: Sheet }) {
   const open = useSetAtom(recordSheetAtom)
   const notify = useSetAtom(noticeAtom)
   const [busy, setBusy] = useAtom(recordBusyAtom)
   const [remove, ask] = useAtom(removalAtom)
+  const [picker, setPicker] = useAtom(recordPickerAtom)
+  const [optionQuery, setOptionQuery] = useState('')
   const [error, fail] = useState('')
-  const [pickIcon, setPickIcon] = useState(false)
   const [picking, setPicking] = useState(false)
   const choose = sheet === 'choose'
   const config = !choose && sheet.kind === 'template'
@@ -76,7 +48,10 @@ export function RecordSheet({ sheet }: { sheet: Sheet }) {
   const [time, setTime] = useState(() => (item?.occurred_at ?? nowAtEight()).slice(0, 16).replace(' ', 'T'))
   const [images, setImages] = useState<EditableImage[]>(() => (item?.images ?? []).map(sha256 => ({ kind: 'saved', sha256 })))
   const draftTokens = useRef<string[]>([])
-  useEffect(() => () => releaseImages(draftTokens.current), [])
+  useEffect(() => () => {
+    releaseImages(draftTokens.current)
+    getDefaultStore().set(recordPickerAtom, null)
+  }, [])
   const [fields, setFields] = useState<Draft[]>(() =>
     editFields(config ? undefined : item?.attributes, template).map(f => ({
       name: f.name, kind: f.kind,
@@ -90,7 +65,11 @@ export function RecordSheet({ sheet }: { sheet: Sheet }) {
     setFields(all => all.map((f, i) => i === index ? { ...f, ...patch } : f))
   }
   function close() {
-    if (!busy && remove === null && !pickIcon && !getDefaultStore().get(previewAtom)) open(null)
+    if (!busy && remove === null && picker === null && !getDefaultStore().get(previewAtom)) open(null)
+  }
+  function openOptionPicker(index: number) {
+    setOptionQuery('')
+    setPicker({ kind: 'option', index })
   }
   async function addImages() {
     if (busy) return
@@ -139,8 +118,20 @@ export function RecordSheet({ sheet }: { sheet: Sheet }) {
     finally { ask(null); setBusy(false) }
   }
 
-  return <>
-    <Drawer.Root open placement="bottom" initialFocusEl={() => null} onOpenChange={e => { if (!e.open) close() }}>
+  const addableKinds: readonly Field['kind'][] = config ? ['text', 'number', 'boolean', 'option'] : ['text', 'number', 'boolean']
+  const optionField = picker && typeof picker === 'object' && picker.kind === 'option' ? fields[picker.index] : undefined
+  const trimmedQuery = optionQuery.trim()
+  const filteredOptions = optionField
+    ? trimmedQuery
+      ? optionField.options.filter(o => o.toLowerCase().includes(trimmedQuery.toLowerCase()))
+      : optionField.options
+    : []
+  const exactOptionMatch = optionField ? optionField.options.includes(trimmedQuery) : false
+
+  return <Drawer.Root open placement="bottom" initialFocusEl={() => null}
+    closeOnInteractOutside={!busy && remove === null && picker === null}
+    closeOnEscape={!busy && remove === null && picker === null}
+    onOpenChange={e => { if (!e.open) close() }}>
       <Portal><Drawer.Backdrop /><Drawer.Positioner><Drawer.Content>
         <Drawer.Header>
           <Drawer.Title flex="1">{title}</Drawer.Title>
@@ -161,31 +152,10 @@ export function RecordSheet({ sheet }: { sheet: Sheet }) {
             {templates.error && <Button gridColumn="1 / -1" variant="subtle" onClick={() => templates.refetch()}>重试</Button>}
           </Grid> : config ? <fieldset disabled={busy}><Stack gap="3.5" minW="0">
             <Grid templateColumns="3rem minmax(0, 1fr)" gap="2.5" alignItems="center">
-              <Popover.Root open={pickIcon} onOpenChange={e => setPickIcon(e.open)}>
-                <Popover.Trigger asChild>
-                  <IconButton aria-label="选择图标" variant="plain" layerStyle="tile" boxSize="12"
-                    _active={{ bg: 'bg.muted' }}>
-                    <SymbolIcon name={icon} boxSize="6" />
-                  </IconButton>
-                </Popover.Trigger>
-                <Portal>
-                  <Popover.Positioner zIndex="2000">
-                    <Popover.Content bg="bg.panel" borderRadius="l3" p="2.5" w="64" boxShadow="lg">
-                      <Grid templateColumns="repeat(5, minmax(0, 1fr))" gap="1.5">
-                        {icons.map(i =>
-                          <IconButton key={i} aria-label={i} aria-pressed={icon === i}
-                            w="full" h="auto" minH="0" aspectRatio="1" borderRadius="l2"
-                            variant={icon === i ? 'solid' : 'plain'}
-                            bg={icon === i ? 'bg.inverted' : 'bg.subtle'}
-                            color={icon === i ? 'fg.inverted' : 'fg'}
-                            onClick={() => { setIcon(i); setPickIcon(false) }}>
-                            <SymbolIcon name={i} boxSize="5" />
-                          </IconButton>)}
-                      </Grid>
-                    </Popover.Content>
-                  </Popover.Positioner>
-                </Portal>
-              </Popover.Root>
+              <IconButton aria-label="选择图标" variant="plain" layerStyle="tile" boxSize="12"
+                _active={{ bg: 'bg.muted' }} onClick={() => setPicker('icon')}>
+                <SymbolIcon name={icon} boxSize="6" />
+              </IconButton>
               <Box layerStyle="formGroup" py="0">
                 <FormRow>
                   <FormLabel w="11">类型</FormLabel>
@@ -198,20 +168,7 @@ export function RecordSheet({ sheet }: { sheet: Sheet }) {
             <Box>
               <HStack justify="space-between" mb="2" px="0.5">
                 <Text textStyle="sm" fontWeight="semibold" color="fg.subtle">预置属性</Text>
-                <Menu.Root>
-                  <Menu.Trigger asChild><PlainAction aria-label="添加属性" fontWeight="medium">添加</PlainAction></Menu.Trigger>
-                  <Portal>
-                    <Menu.Positioner zIndex="2000">
-                      <Menu.Content bg="bg.panel" borderRadius="l3" p="1" minW="28" boxShadow="lg">
-                        {(['text', 'number', 'boolean', 'option'] as const).map(kind =>
-                          <Menu.Item key={kind} value={kind} px="3" py="2" borderRadius="l2" textStyle="sm"
-                            onClick={() => setFields([...fields, { name: '', kind, value: '', options: [] }])}>
-                            {kinds[kind]}
-                          </Menu.Item>)}
-                      </Menu.Content>
-                    </Menu.Positioner>
-                  </Portal>
-                </Menu.Root>
+                <PlainAction aria-label="添加属性" fontWeight="medium" onClick={() => setPicker('addField')}>添加</PlainAction>
               </HStack>
               <Stack gap="2.5">
                 {fields.map((f, i) => <Box key={i} layerStyle="formGroup">
@@ -267,20 +224,7 @@ export function RecordSheet({ sheet }: { sheet: Sheet }) {
             <Box>
               <HStack justify="space-between" mb="2" px="0.5">
                 <Text textStyle="sm" fontWeight="semibold" color="fg.subtle">属性</Text>
-                <Menu.Root>
-                  <Menu.Trigger asChild><PlainAction aria-label="添加属性" fontWeight="medium">添加</PlainAction></Menu.Trigger>
-                  <Portal>
-                    <Menu.Positioner zIndex="2000">
-                      <Menu.Content bg="bg.panel" borderRadius="l3" p="1" minW="28" boxShadow="lg">
-                        {(['text', 'number', 'boolean'] as const).map(kind =>
-                          <Menu.Item key={kind} value={kind} px="3" py="2" borderRadius="l2" textStyle="sm"
-                            onClick={() => setFields([...fields, { name: '', kind, value: '', options: [] }])}>
-                            {kinds[kind]}
-                          </Menu.Item>)}
-                      </Menu.Content>
-                    </Menu.Positioner>
-                  </Portal>
-                </Menu.Root>
+                <PlainAction aria-label="添加属性" fontWeight="medium" onClick={() => setPicker('addField')}>添加</PlainAction>
               </HStack>
               {!!fields.length && <Box layerStyle="formGroup">
                 {fields.map((f, i) => <FormRow key={i}>
@@ -288,7 +232,11 @@ export function RecordSheet({ sheet }: { sheet: Sheet }) {
                     w="16" flexShrink="0" textStyle="sm" fontWeight="medium"
                     onChange={e => change(i, { name: e.target.value })} />
                   {f.kind === 'option' ?
-                    <OptionInput options={f.options} value={f.value} onChange={v => change(i, { value: v })} /> :
+                    <Box as="button" aria-label="属性值" flex="1" minW="0" h="10"
+                      textAlign="left" textStyle="md" color={f.value ? 'fg' : 'fg.muted'}
+                      truncate cursor="pointer" onClick={() => openOptionPicker(i)}>
+                      {f.value || '选择或输入'}
+                    </Box> :
                     f.kind === 'boolean' ?
                       <HStack flex="1" minW="0" gap="2">
                         <Switch.Root size="sm" checked={f.value === 'true'}
@@ -324,6 +272,93 @@ export function RecordSheet({ sheet }: { sheet: Sheet }) {
           </Stack></fieldset>}
         </Drawer.Body>
       </Drawer.Content></Drawer.Positioner></Portal>
+
+    <Drawer.Root open={picker === 'addField'} modal={false} closeOnInteractOutside lazyMount unmountOnExit placement="bottom" initialFocusEl={() => null}
+      onOpenChange={e => { if (!e.open) setPicker(null) }}>
+      <Portal><Drawer.Backdrop pointerEvents="auto" /><Drawer.Positioner><Drawer.Content>
+        <Drawer.Header><Drawer.Title>属性类型</Drawer.Title></Drawer.Header>
+        <Drawer.Body overflowY="auto">
+          <Box layerStyle="formGroup">
+            {addableKinds.map(kind =>
+              <HStack as="button" key={kind} w="full" minH="12" px="3.5" textStyle="md"
+                textAlign="left" _active={{ bg: 'bg.muted' }}
+                onClick={() => {
+                  setFields(all => [...all, { name: '', kind, value: '', options: [] }])
+                  setPicker(null)
+                }}>
+                <Text>{kinds[kind]}</Text>
+              </HStack>)}
+          </Box>
+        </Drawer.Body>
+      </Drawer.Content></Drawer.Positioner></Portal>
+    </Drawer.Root>
+
+    <Drawer.Root open={picker === 'icon'} modal={false} closeOnInteractOutside lazyMount unmountOnExit placement="bottom" initialFocusEl={() => null}
+      onOpenChange={e => { if (!e.open) setPicker(null) }}>
+      <Portal><Drawer.Backdrop pointerEvents="auto" /><Drawer.Positioner><Drawer.Content>
+        <Drawer.Header><Drawer.Title>模板图标</Drawer.Title></Drawer.Header>
+        <Drawer.Body overflowY="auto">
+          <Grid templateColumns="repeat(5, minmax(0, 1fr))" gap="2">
+            {icons.map(i =>
+              <IconButton key={i} aria-label={i} aria-pressed={icon === i}
+                w="full" h="auto" minH="0" aspectRatio="1" borderRadius="l2"
+                variant={icon === i ? 'solid' : 'plain'}
+                bg={icon === i ? 'bg.inverted' : 'bg.subtle'}
+                color={icon === i ? 'fg.inverted' : 'fg'}
+                onClick={() => { setIcon(i); setPicker(null) }}>
+                <SymbolIcon name={i} boxSize="5" />
+              </IconButton>)}
+          </Grid>
+        </Drawer.Body>
+      </Drawer.Content></Drawer.Positioner></Portal>
+    </Drawer.Root>
+
+    <Drawer.Root open={!!optionField} modal={false} closeOnInteractOutside lazyMount unmountOnExit placement="bottom" initialFocusEl={() => null}
+      onOpenChange={e => { if (!e.open) setPicker(null) }}>
+      <Portal><Drawer.Backdrop pointerEvents="auto" /><Drawer.Positioner><Drawer.Content>
+        <Drawer.Header>
+          <Drawer.Title flex="1" truncate>{optionField?.name.trim() || '选择属性值'}</Drawer.Title>
+          {optionField?.value && <PlainAction onClick={() => {
+            if (picker && typeof picker === 'object') change(picker.index, { value: '' })
+            setPicker(null)
+          }}>清空</PlainAction>}
+        </Drawer.Header>
+        <Drawer.Body overflowY="auto">
+          <Stack gap="3">
+            <Input aria-label="搜索或输入属性值" placeholder="搜索或输入" px="3.5" h="11"
+              textStyle="md" enterKeyHint="done" value={optionQuery}
+              onChange={e => setOptionQuery(e.target.value)}
+              onKeyDown={e => {
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing && picker && typeof picker === 'object') {
+                  e.preventDefault()
+                  change(picker.index, { value: trimmedQuery })
+                  setPicker(null)
+                }
+              }} />
+            {(filteredOptions.length > 0 || (trimmedQuery && !exactOptionMatch)) && <Box layerStyle="formGroup">
+              {trimmedQuery && !exactOptionMatch &&
+                <HStack as="button" w="full" minH="12" px="3.5" textStyle="md"
+                  textAlign="left" _active={{ bg: 'bg.muted' }}
+                  onClick={() => {
+                    if (picker && typeof picker === 'object') change(picker.index, { value: trimmedQuery })
+                    setPicker(null)
+                  }}>
+                  <Text flex="1" truncate>使用“{trimmedQuery}”</Text>
+                </HStack>}
+              {filteredOptions.map(option =>
+                <HStack as="button" key={option} w="full" minH="12" px="3.5" gap="2" textStyle="md"
+                  textAlign="left" _active={{ bg: 'bg.muted' }}
+                  onClick={() => {
+                    if (picker && typeof picker === 'object') change(picker.index, { value: option })
+                    setPicker(null)
+                  }}>
+                  <Text flex="1" truncate>{option}</Text>
+                  {optionField?.value === option && <Icon as={Check} boxSize="4" flexShrink="0" />}
+                </HStack>)}
+            </Box>}
+          </Stack>
+        </Drawer.Body>
+      </Drawer.Content></Drawer.Positioner></Portal>
     </Drawer.Root>
 
     <Dialog.Root open={remove !== null} placement="center" role="alertdialog" onOpenChange={e => { if (!busy && !e.open) ask(null) }}>
@@ -339,5 +374,5 @@ export function RecordSheet({ sheet }: { sheet: Sheet }) {
         </Dialog.Footer>
       </Dialog.Content></Dialog.Positioner></Portal>
     </Dialog.Root>
-  </>
+  </Drawer.Root>
 }

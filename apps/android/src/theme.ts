@@ -76,41 +76,6 @@ const config = defineConfig({
           focusRing: { value: { _light: '#121214', _dark: '#f5f5f7' } },
           border: { value: { _light: '#e4e4e8', _dark: '#282830' } },
         },
-        red: {
-          solid: { value: { _light: '#bf342e', _dark: '#e0524c' } },
-          contrast: { value: { _light: '#ffffff', _dark: '#ffffff' } },
-          fg: { value: { _light: '#bf342e', _dark: '#ff9c96' } },
-          subtle: { value: { _light: '#fcebe9', _dark: '#3b2022' } },
-          muted: { value: { _light: '#f7dad6', _dark: '#4a272a' } },
-        },
-        orange: {
-          fg: { value: { _light: '#99580c', _dark: '#f5c078' } },
-          subtle: { value: { _light: '#fdf1e1', _dark: '#382b1b' } },
-        },
-        blue: {
-          fg: { value: { _light: '#2b5d73', _dark: '#8ec3db' } },
-          subtle: { value: { _light: '#e8f1f5', _dark: '#1c2c34' } },
-        },
-        teal: {
-          fg: { value: { _light: '#28615b', _dark: '#89c9c0' } },
-          subtle: { value: { _light: '#e6f2f0', _dark: '#1b2d2b' } },
-        },
-        green: {
-          fg: { value: { _light: '#445d36', _dark: '#a4c493' } },
-          subtle: { value: { _light: '#eef2e9', _dark: '#222b1f' } },
-        },
-        purple: {
-          fg: { value: { _light: '#5c4473', _dark: '#c2a9db' } },
-          subtle: { value: { _light: '#f1edf5', _dark: '#282130' } },
-        },
-        pink: {
-          fg: { value: { _light: '#7d445c', _dark: '#dba5bc' } },
-          subtle: { value: { _light: '#f6edf1', _dark: '#302128' } },
-        },
-        cyan: {
-          fg: { value: { _light: '#355c6e', _dark: '#95c2d6' } },
-          subtle: { value: { _light: '#ebf1f4', _dark: '#1e2b31' } },
-        },
       },
       radii: {
         l1: { value: '{radii.sm}' },
@@ -161,7 +126,8 @@ const config = defineConfig({
       drawer: {
         slots: defaultConfig.theme!.slotRecipes!.drawer.slots,
         base: {
-          backdrop: { bg: 'bg.backdrop' },
+          backdrop: { bg: 'bg.backdrop', _closed: { pointerEvents: 'none' } },
+          positioner: { _closed: { pointerEvents: 'none' } },
           content: { bg: 'bg.sheet', color: 'fg', boxShadow: 'none', pb: 'var(--bottom)' },
           header: { px: '5', pt: '4', pb: '2.5', alignItems: 'center', justifyContent: 'space-between' },
           title: { textStyle: 'lg', fontWeight: 'semibold' },
@@ -178,7 +144,8 @@ const config = defineConfig({
       dialog: {
         slots: defaultConfig.theme!.slotRecipes!.dialog.slots,
         base: {
-          backdrop: { bg: 'bg.backdrop' },
+          backdrop: { bg: 'bg.backdrop', _closed: { pointerEvents: 'none' } },
+          positioner: { _closed: { pointerEvents: 'none' } },
           content: { bg: 'bg.panel', color: 'fg', borderRadius: 'xl', boxShadow: 'none' },
           header: { px: '5', pt: '4', pb: '2' },
           title: { textStyle: 'lg', fontWeight: 'semibold' },

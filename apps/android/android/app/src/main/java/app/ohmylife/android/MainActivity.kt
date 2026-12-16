@@ -13,6 +13,7 @@ class MainActivity : BridgeActivity() {
     override fun onCreate(state: Bundle?) {
         registerPlugin(AppearancePlugin::class.java)
         registerPlugin(ImagesPlugin::class.java)
+        registerPlugin(AppUpdatePlugin::class.java)
         super.onCreate(state)
     }
 }

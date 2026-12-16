@@ -1,15 +1,19 @@
-import { Button, Icon, IconButton, Text } from '@chakra-ui/react'
+import { Box, Button, Icon, IconButton, Text } from '@chakra-ui/react'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { RefreshCw, Settings } from 'lucide-react'
 import { pendingImagesAtom, settingsAtom, syncModalAtom, syncStateAtom } from './state'
 import { runManualSync } from './sync'
+import { updateStateAtom } from './update'
 
 export function SettingsButton() {
   const show = useSetAtom(settingsAtom)
   const syncing = useAtomValue(syncModalAtom) !== null
-  return <IconButton aria-label="设置" variant="ghost" boxSize="10" minW="10" borderRadius="l2"
+  const { hasUpdate } = useAtomValue(updateStateAtom)
+  return <IconButton aria-label="设置" variant="ghost" position="relative" boxSize="10" minW="10" borderRadius="l2"
     color="fg.secondary" disabled={syncing} onClick={() => show(true)}>
     <Icon as={Settings} boxSize="5" strokeWidth={1.75} />
+    {hasUpdate && <Box as="span" aria-hidden="true" data-update-dot="" position="absolute" top="2" right="2"
+      boxSize="2" borderRadius="full" bg="red.solid" outlineWidth="2px" outlineStyle="solid" outlineColor="bg" />}
   </IconButton>
 }
 

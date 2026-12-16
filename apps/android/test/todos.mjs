@@ -160,6 +160,9 @@ await session(async (page, point) => {
   assert.ok(Math.abs(todoEmptyY - recordEmptyY) <= 1, `空态纵坐标不一致: todo=${todoEmptyY}, record=${recordEmptyY}`)
   await text('待办').click()
   await text('暂无待办').waitFor()
+  await quick.fill('无按钮校验')
+  assert.equal(await page.getByLabel('提交待办').count(), 0)
+  await quick.fill('')
   await add('  取快递  ')
   await add('看展')
   await add('去超市')
@@ -343,7 +346,7 @@ await session(async page => {
   await label('返回').click()
   await label('返回').click()
   await click('项目 慢跑')
-  assert.equal(await label('属性值').inputValue(), '慢跑')
+  assert.equal(await label('属性值').textContent(), '慢跑')
   await label('属性值').click()
   await click('徒步')
   await click('保存')
@@ -933,13 +936,105 @@ try {
     console.log('空库自动下载、PendingImages 续传自动刷图、清理重试与断网编辑通过')
   })
 
-  // 5. 强停重启恢复已配置云端，核对非未配置
+  // 5. 强停重启恢复已配置云端，核对非未配置；同时验证应用内更新链路
   shell('input', 'keyevent', 'HOME')
   await wait(1000)
   shell('am', 'force-stop', id)
   await session(async page => {
+    const text = name => page.getByText(name, { exact: true }).filter({ visible: true })
+    const label = name => page.getByLabel(name, { exact: true }).filter({ visible: true })
     assert.equal(await page.getByLabel('同步，未配置').count(), 0)
     console.log('强停重启恢复云端配置通过')
+
+    // 原生 AppUpdate 插件真实调用验证
+    const nativeInfo = await page.evaluate(async () => {
+      const cap = window.Capacitor
+      const version = await cap.nativePromise('AppUpdate', 'getVersion', {})
+      const has = await cap.nativePromise('AppUpdate', 'hasApk', { version: '9.9.9' })
+      await cap.nativePromise('AppUpdate', 'cleanOldApks', { currentVersion: version.versionName })
+      return { version, has }
+    })
+    assert.equal(nativeInfo.version.versionName, '1.0.0')
+    assert.equal(nativeInfo.has.exists, false)
+
+    // Mock GitHub Release 与下载安装，验证版本号、已是最新、红点、本地包直装与后台非阻塞下载
+    await page.evaluate(() => {
+      const cap = window.Capacitor
+      const orig = cap.nativePromise.bind(cap)
+      window.__upd = {
+        remoteVersion: '1.0.0',
+        hasLocalApk: false,
+        installCalls: [],
+        downloadCalls: [],
+        resolveDownload: null,
+      }
+      cap.nativePromise = async (plugin, method, options) => {
+        if (plugin === 'CapacitorHttp' && method === 'get' && String(options?.url).includes('api.github.com')) {
+          return {
+            status: 200,
+            data: {
+              tag_name: 'v' + window.__upd.remoteVersion,
+              assets: [
+                { name: 'app-debug.apk', browser_download_url: 'https://github.com/GStarP/oh-my-life/releases/download/v' + window.__upd.remoteVersion + '/app-debug.apk' },
+                { name: 'app-debug.apk.sha256', browser_download_url: 'https://github.com/GStarP/oh-my-life/releases/download/v' + window.__upd.remoteVersion + '/app-debug.apk.sha256' },
+              ],
+            },
+            headers: {},
+          }
+        }
+        if (plugin === 'CapacitorHttp' && method === 'get' && String(options?.url).endsWith('.sha256')) {
+          return { status: 200, data: 'a'.repeat(64) + '  app-debug.apk\n', headers: {} }
+        }
+        if (plugin === 'AppUpdate' && method === 'hasApk') {
+          return { exists: window.__upd.hasLocalApk }
+        }
+        if (plugin === 'AppUpdate' && method === 'downloadApk') {
+          window.__upd.downloadCalls.push(options)
+          await new Promise(resolve => { window.__upd.resolveDownload = resolve })
+          return {}
+        }
+        if (plugin === 'AppUpdate' && method === 'installApk') {
+          window.__upd.installCalls.push(options.version)
+          return { status: 'launched' }
+        }
+        return orig(plugin, method, options)
+      }
+    })
+
+    await label('设置').click()
+    await text('检查更新').waitFor()
+    await text('v1.0.0').waitFor()
+
+    // 同版本 -> 轻提示「已是最新版本」
+    await text('检查更新').click()
+    await text('已是最新版本').waitFor()
+
+    // 新版本且本地已有完整包 -> 跳过下载直接拉起系统安装（无额外确认弹窗）
+    await page.evaluate(() => { window.__upd.remoteVersion = '1.1.0'; window.__upd.hasLocalApk = true })
+    await text('检查更新').click()
+    await page.waitForFunction(() => window.__upd.installCalls.length === 1)
+    assert.deepEqual(await page.evaluate(() => ({
+      installs: window.__upd.installCalls,
+      downloads: window.__upd.downloadCalls.length,
+    })), { installs: ['1.1.0'], downloads: 0 })
+    assert.equal(await page.getByRole('alertdialog').count(), 0)
+    // 设置页「检查更新」与顶栏「设置」均亮红点
+    assert.equal(await page.locator('[data-update-dot]:visible').count(), 1)
+    await label('返回').click()
+    assert.equal(await page.locator('[aria-label="设置"]:visible [data-update-dot]').count(), 1)
+
+    // 新版本本地无包 -> 后台下载，返回待办页仍可操作不阻塞，完成后自动触发安装
+    await label('设置').click()
+    await page.evaluate(() => { window.__upd.hasLocalApk = false })
+    await text('检查更新').click()
+    await text('下载中 0%').waitFor()
+    await label('返回').click()
+    await label('添加待办').fill('下载期间新建待办')
+    await label('添加待办').press('Enter')
+    await text('下载期间新建待办').waitFor()
+    await page.evaluate(() => window.__upd.resolveDownload())
+    await page.waitForFunction(() => window.__upd.installCalls.length === 2)
+    console.log('应用内更新（原生插件、红点、本地包直装与后台非阻塞下载）通过')
   })
 } finally {
   cleanupGallery()

@@ -11,10 +11,11 @@ import { SyncDialog } from './SyncDialog'
 import {
   bumpImageRevision, cloudAtom, cloudBusyAtom, cloudConfirmAtom, cloudPageAtom, confirmAtom, darkAtom,
   editorAtom, errorAtom, life, noticeAtom, onLocalMutation, previewAtom, queries, recordBusyAtom,
-  recordSheetAtom, refreshSyncStatus, removalAtom, setDark, settingsAtom, syncModalAtom, tabAtom, templatesAtom,
+  recordPickerAtom, recordSheetAtom, refreshSyncStatus, removalAtom, setDark, settingsAtom, syncModalAtom, tabAtom, templatesAtom,
 } from './state'
 import { Todos } from './Todos'
 import { Page, ScrollArea, TopBar } from './ui'
+import { checkAndUpdate, initAppUpdate, updateStateAtom } from './update'
 
 function back() {
   const store = getDefaultStore()
@@ -27,6 +28,7 @@ function back() {
   if (store.get(recordBusyAtom) || store.get(cloudBusyAtom)) return
   if (store.get(cloudConfirmAtom)) store.set(cloudConfirmAtom, null)
   else if (store.get(removalAtom) !== null) store.set(removalAtom, null)
+  else if (store.get(recordPickerAtom) !== null) store.set(recordPickerAtom, null)
   else if (store.get(recordSheetAtom)) store.set(recordSheetAtom, null)
   else if (store.get(templatesAtom)) store.set(templatesAtom, false)
   else if (store.get(cloudPageAtom)) store.set(cloudPageAtom, false)
@@ -44,6 +46,10 @@ function SettingsPage() {
   const [cloudPage, openCloud] = useAtom(cloudPageAtom)
   const cloud = useAtomValue(cloudAtom)
   const dark = useAtomValue(darkAtom)
+  const update = useAtomValue(updateStateAtom)
+  const updateLabel = update.phase === 'checking' ? '检查中…'
+    : update.phase === 'downloading' ? (update.progress !== null && update.progress >= 0 ? `下载中 ${update.progress}%` : '下载中…')
+    : update.currentVersion ? `v${update.currentVersion}` : ''
   if (templates) return <Templates />
   if (cloudPage) return <CloudPage />
   return <Page>
@@ -69,6 +75,14 @@ function SettingsPage() {
           <Switch.Label flex="1" textStyle="md" fontWeight="normal">深色模式</Switch.Label>
           <Switch.Control />
         </Switch.Root>
+        <HStack as="button" w="full" minH="14" px="4" gap="2" textStyle="md" textAlign="left"
+          _active={{ bg: 'bg.muted' }} onClick={() => void checkAndUpdate()}>
+          <Text flex="1">检查更新</Text>
+          {updateLabel && <Text textStyle="sm" color={update.phase === 'downloading' ? 'fg' : 'fg.muted'}
+            fontVariantNumeric="tabular-nums">{updateLabel}</Text>}
+          {update.phase === 'idle' && update.hasUpdate &&
+            <Box as="span" aria-hidden="true" data-update-dot="" boxSize="2" borderRadius="full" bg="red.solid" flexShrink="0" />}
+        </HStack>
       </Box>
       <Text as="h2" textStyle="sm" fontWeight="semibold" color="fg.subtle" px="1.5" mt="4" mb="1.5">记录</Text>
       <Box layerStyle="card">
@@ -108,6 +122,7 @@ export function App() {
       if (isActive && getDefaultStore().get(cloudAtom)) void refreshSyncStatus()
     })
     if (getDefaultStore().get(cloudAtom)) void refreshSyncStatus()
+    void initAppUpdate()
     return () => {
       stop()
       void backListener.then(l => l.remove())

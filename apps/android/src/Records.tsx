@@ -63,15 +63,31 @@ function dayLabel(date: string, today: string) {
   return (year === today.slice(0, 4) ? '' : year + '年') + Number(m) + '月' + Number(d) + '日'
 }
 
+const tagPalettes = ['red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink'] as const
+
+function tagPalette(type: string) {
+  if (!type) return 'gray'
+  let h = 0x811c9dc5
+  for (const ch of type) {
+    h ^= ch.codePointAt(0)!
+    h = Math.imul(h, 0x01000193)
+  }
+  h ^= h >>> 16
+  h = Math.imul(h, 0x85ebca6b)
+  h ^= h >>> 13
+  h = Math.imul(h, 0xc2b2ae35)
+  h ^= h >>> 16
+  return tagPalettes[(h >>> 0) % tagPalettes.length]
+}
+
 function RecordCard({ item, edit }: { item: LifeRecord, edit: () => void }) {
   const attrs = Object.entries(item.attributes)
-  const hash = Array.from(item.type).reduce((n, c) => (31 * n + c.codePointAt(0)!) >>> 0, 0)
-  const palette = ['blue', 'teal', 'purple', 'pink', 'cyan', 'green'][hash % 6]
+  const palette = tagPalette(item.type)
   return <Box role="button" tabIndex={0} cursor="pointer" display="block" w="full" textAlign="left"
     layerStyle="card" p="3.5" mb="2.5" overflowWrap="anywhere" onClick={edit}
     css={{ '&:active:not(:has(button:active))': { bg: 'bg.muted' } }}>
     <HStack justify="space-between" align="center">
-      <Box layerStyle="pill" textStyle="xs" fontWeight="medium" colorPalette={item.type ? palette : 'gray'}
+      <Box layerStyle="pill" textStyle="xs" fontWeight="medium" colorPalette={palette}
         bg="colorPalette.subtle" color="colorPalette.fg">{item.type || '未分类'}</Box>
       <Text textStyle="xs" color="fg.muted" fontVariantNumeric="tabular-nums">{item.occurred_at.slice(11, 16)}</Text>
     </HStack>

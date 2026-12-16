@@ -1,6 +1,6 @@
 import { App as Android } from '@capacitor/app'
 import { Haptics, ImpactStyle } from '@capacitor/haptics'
-import { Badge, Box, Button, Center, Flex, HStack, Icon, IconButton, Input, Spinner, Text } from '@chakra-ui/react'
+import { Badge, Box, Button, Center, Flex, HStack, Icon, Input, Spinner, Text } from '@chakra-ui/react'
 import {
   DndContext, DragOverlay, MouseSensor, TouchSensor, pointerWithin,
   useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragMoveEvent,
@@ -8,7 +8,7 @@ import {
 import { useQuery } from '@tanstack/react-query'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { deadline, type Todo } from 'life'
-import { ArrowUp, Check, ChevronDown, Text as TextIcon } from 'lucide-react'
+import { Check, ChevronDown, Text as TextIcon } from 'lucide-react'
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { SettingsButton, SyncButton } from './BarButtons'
 import { Editor } from './Editor'
@@ -29,7 +29,6 @@ const dueStyle: Record<string, { bg: string, color: string, px?: string }> = {
 function QuickAdd({ dragging }: { dragging: boolean }) {
   const [value, setValue] = useState('')
   const { setNodeRef, isOver } = useDroppable({ id: 'highest' })
-  const input = useRef<HTMLInputElement>(null)
   const pending = useRef(false)
   async function submit() {
     const title = value.trim()
@@ -44,21 +43,16 @@ function QuickAdd({ dragging }: { dragging: boolean }) {
 
   return <TopBar ref={setNodeRef}>
     <SettingsButton />
-    <HStack as="form" flex="1" minW="0" h="10" gap="1.5" ps="3" pe="1.5" borderRadius="l3" bg="bg.panel"
+    <HStack as="form" flex="1" minW="0" h="10" px="3" borderRadius="l3" bg="bg.panel"
       borderWidth="1.5px" borderColor="transparent" _focusWithin={{ borderColor: 'fg' }}
       onSubmit={e => { e.preventDefault(); void submit() }}>
-      <Input ref={input} variant="subtle" bg="transparent" borderWidth="0" px="0" h="full" flex="1" minW="0"
+      <Input variant="subtle" bg="transparent" borderWidth="0" px="0" h="full" flex="1" minW="0"
         textStyle="sm" placeholder="添加待办" aria-label="添加待办" enterKeyHint="done"
         _focusVisible={{ outline: 'none', boxShadow: 'none' }}
         value={value} onChange={e => setValue(e.target.value)}
         onKeyDown={e => {
           if (e.key === 'Enter' && e.nativeEvent.isComposing) e.preventDefault()
         }} />
-      {value.trim() && <IconButton type="submit" aria-label="提交待办" boxSize="7" minW="7" borderRadius="l2"
-        bg="bg.inverted" color="fg.inverted" onMouseDown={e => e.preventDefault()}
-        onClick={() => input.current?.focus()}>
-        <Icon as={ArrowUp} boxSize="4" />
-      </IconButton>}
     </HStack>
     <SyncButton />
     {dragging && <Center position="absolute" inset="0" zIndex="2" textStyle="sm" fontWeight="semibold"
