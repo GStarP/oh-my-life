@@ -950,19 +950,20 @@ try {
     const nativeInfo = await page.evaluate(async () => {
       const cap = window.Capacitor
       const version = await cap.nativePromise('AppUpdate', 'getVersion', {})
-      const has = await cap.nativePromise('AppUpdate', 'hasApk', { version: '9.9.9' })
+      const has = await cap.nativePromise('AppUpdate', 'hasApk', { version: '99.9.9' })
       await cap.nativePromise('AppUpdate', 'cleanOldApks', { currentVersion: version.versionName })
       return { version, has }
     })
-    assert.equal(nativeInfo.version.versionName, '1.0.0')
+    assert.match(nativeInfo.version.versionName, /^\d+\.\d+\.\d+$/)
     assert.equal(nativeInfo.has.exists, false)
+    const curVer = nativeInfo.version.versionName
 
     // Mock GitHub Release 与下载安装，验证版本号、已是最新、红点、本地包直装与后台非阻塞下载
-    await page.evaluate(() => {
+    await page.evaluate(ver => {
       const cap = window.Capacitor
       const orig = cap.nativePromise.bind(cap)
       window.__upd = {
-        remoteVersion: '1.0.0',
+        remoteVersion: ver,
         hasLocalApk: false,
         installCalls: [],
         downloadCalls: [],
@@ -999,24 +1000,24 @@ try {
         }
         return orig(plugin, method, options)
       }
-    })
+    }, curVer)
 
     await label('设置').click()
     await text('检查更新').waitFor()
-    await text('v1.0.0').waitFor()
+    await text('v' + curVer).waitFor()
 
     // 同版本 -> 轻提示「已是最新版本」
     await text('检查更新').click()
     await text('已是最新版本').waitFor()
 
     // 新版本且本地已有完整包 -> 跳过下载直接拉起系统安装（无额外确认弹窗）
-    await page.evaluate(() => { window.__upd.remoteVersion = '1.1.0'; window.__upd.hasLocalApk = true })
+    await page.evaluate(() => { window.__upd.remoteVersion = '99.0.0'; window.__upd.hasLocalApk = true })
     await text('检查更新').click()
     await page.waitForFunction(() => window.__upd.installCalls.length === 1)
     assert.deepEqual(await page.evaluate(() => ({
       installs: window.__upd.installCalls,
       downloads: window.__upd.downloadCalls.length,
-    })), { installs: ['1.1.0'], downloads: 0 })
+    })), { installs: ['99.0.0'], downloads: 0 })
     assert.equal(await page.getByRole('alertdialog').count(), 0)
     // 设置页「检查更新」与顶栏「设置」均亮红点
     assert.equal(await page.locator('[data-update-dot]:visible').count(), 1)

@@ -20,9 +20,9 @@ type AppUpdatePlugin = {
 
 const appUpdate = registerPlugin<AppUpdatePlugin>('AppUpdate')
 
-export type UpdatePhase = 'idle' | 'checking' | 'downloading'
+type UpdatePhase = 'idle' | 'checking' | 'downloading'
 
-export type UpdateState = {
+type UpdateState = {
   currentVersion: string
   latestVersion: string | null
   hasUpdate: boolean
@@ -54,7 +54,7 @@ function normalizeVersion(raw: string): string {
   return raw.trim().replace(/^v/i, '')
 }
 
-export function compareSemver(a: string, b: string): number {
+function compareSemver(a: string, b: string): number {
   const parse = (v: string) => normalizeVersion(v).split('.').map(part => {
     const m = /^\d+/.exec(part)
     return m ? Number(m[0]) : 0
@@ -161,7 +161,6 @@ export async function initAppUpdate() {
     const hasUpdate = compareSemver(latest.version, currentVersion) > 0
     patchState({ latestVersion: latest.version, hasUpdate })
   } catch {
-    // 启动静默检查失败不打扰离线使用
   }
 }
 

@@ -5,7 +5,7 @@ import {
 import { getDefaultStore, useAtom, useSetAtom, type ExtractAtomValue } from 'jotai'
 import { editFields, icons, nowAtEight, type Field } from 'life'
 import { Check, Scroll, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { encodeImage, pickImages, releaseImages, type EditableImage } from './images'
 import { ImageStrip } from './RecordImages'
 import { SymbolIcon, useTemplates } from './Records'
@@ -25,6 +25,21 @@ function values(fields: Draft[]) {
     const v = f.value
     return [name, f.kind === 'boolean' ? v === 'true' : f.kind === 'number' ? v.trim() ? Number(v) : null : v]
   }))
+}
+
+function PickerDrawer({ open, title, action, onClose, children }: {
+  open: boolean, title: string, action?: ReactNode, onClose: () => void, children: ReactNode,
+}) {
+  return <Drawer.Root open={open} modal={false} closeOnInteractOutside lazyMount unmountOnExit
+    placement="bottom" initialFocusEl={() => null} onOpenChange={e => { if (!e.open) onClose() }}>
+    <Portal><Drawer.Backdrop pointerEvents="auto" /><Drawer.Positioner><Drawer.Content>
+      <Drawer.Header>
+        <Drawer.Title flex="1" truncate>{title}</Drawer.Title>
+        {action}
+      </Drawer.Header>
+      <Drawer.Body overflowY="auto">{children}</Drawer.Body>
+    </Drawer.Content></Drawer.Positioner></Portal>
+  </Drawer.Root>
 }
 
 export function RecordSheet({ sheet }: { sheet: Sheet }) {
@@ -273,93 +288,74 @@ export function RecordSheet({ sheet }: { sheet: Sheet }) {
         </Drawer.Body>
       </Drawer.Content></Drawer.Positioner></Portal>
 
-    <Drawer.Root open={picker === 'addField'} modal={false} closeOnInteractOutside lazyMount unmountOnExit placement="bottom" initialFocusEl={() => null}
-      onOpenChange={e => { if (!e.open) setPicker(null) }}>
-      <Portal><Drawer.Backdrop pointerEvents="auto" /><Drawer.Positioner><Drawer.Content>
-        <Drawer.Header><Drawer.Title>属性类型</Drawer.Title></Drawer.Header>
-        <Drawer.Body overflowY="auto">
-          <Box layerStyle="formGroup">
-            {addableKinds.map(kind =>
-              <HStack as="button" key={kind} w="full" minH="12" px="3.5" textStyle="md"
-                textAlign="left" _active={{ bg: 'bg.muted' }}
-                onClick={() => {
-                  setFields(all => [...all, { name: '', kind, value: '', options: [] }])
-                  setPicker(null)
-                }}>
-                <Text>{kinds[kind]}</Text>
-              </HStack>)}
-          </Box>
-        </Drawer.Body>
-      </Drawer.Content></Drawer.Positioner></Portal>
-    </Drawer.Root>
+    <PickerDrawer open={picker === 'addField'} title="属性类型" onClose={() => setPicker(null)}>
+      <Box layerStyle="formGroup">
+        {addableKinds.map(kind =>
+          <HStack as="button" key={kind} w="full" minH="12" px="3.5" textStyle="md"
+            textAlign="left" _active={{ bg: 'bg.muted' }}
+            onClick={() => {
+              setFields(all => [...all, { name: '', kind, value: '', options: [] }])
+              setPicker(null)
+            }}>
+            <Text>{kinds[kind]}</Text>
+          </HStack>)}
+      </Box>
+    </PickerDrawer>
 
-    <Drawer.Root open={picker === 'icon'} modal={false} closeOnInteractOutside lazyMount unmountOnExit placement="bottom" initialFocusEl={() => null}
-      onOpenChange={e => { if (!e.open) setPicker(null) }}>
-      <Portal><Drawer.Backdrop pointerEvents="auto" /><Drawer.Positioner><Drawer.Content>
-        <Drawer.Header><Drawer.Title>模板图标</Drawer.Title></Drawer.Header>
-        <Drawer.Body overflowY="auto">
-          <Grid templateColumns="repeat(5, minmax(0, 1fr))" gap="2">
-            {icons.map(i =>
-              <IconButton key={i} aria-label={i} aria-pressed={icon === i}
-                w="full" h="auto" minH="0" aspectRatio="1" borderRadius="l2"
-                variant={icon === i ? 'solid' : 'plain'}
-                bg={icon === i ? 'bg.inverted' : 'bg.subtle'}
-                color={icon === i ? 'fg.inverted' : 'fg'}
-                onClick={() => { setIcon(i); setPicker(null) }}>
-                <SymbolIcon name={i} boxSize="5" />
-              </IconButton>)}
-          </Grid>
-        </Drawer.Body>
-      </Drawer.Content></Drawer.Positioner></Portal>
-    </Drawer.Root>
+    <PickerDrawer open={picker === 'icon'} title="模板图标" onClose={() => setPicker(null)}>
+      <Grid templateColumns="repeat(5, minmax(0, 1fr))" gap="2">
+        {icons.map(i =>
+          <IconButton key={i} aria-label={i} aria-pressed={icon === i}
+            w="full" h="auto" minH="0" aspectRatio="1" borderRadius="l2"
+            variant={icon === i ? 'solid' : 'plain'}
+            bg={icon === i ? 'bg.inverted' : 'bg.subtle'}
+            color={icon === i ? 'fg.inverted' : 'fg'}
+            onClick={() => { setIcon(i); setPicker(null) }}>
+            <SymbolIcon name={i} boxSize="5" />
+          </IconButton>)}
+      </Grid>
+    </PickerDrawer>
 
-    <Drawer.Root open={!!optionField} modal={false} closeOnInteractOutside lazyMount unmountOnExit placement="bottom" initialFocusEl={() => null}
-      onOpenChange={e => { if (!e.open) setPicker(null) }}>
-      <Portal><Drawer.Backdrop pointerEvents="auto" /><Drawer.Positioner><Drawer.Content>
-        <Drawer.Header>
-          <Drawer.Title flex="1" truncate>{optionField?.name.trim() || '选择属性值'}</Drawer.Title>
-          {optionField?.value && <PlainAction onClick={() => {
-            if (picker && typeof picker === 'object') change(picker.index, { value: '' })
-            setPicker(null)
-          }}>清空</PlainAction>}
-        </Drawer.Header>
-        <Drawer.Body overflowY="auto">
-          <Stack gap="3">
-            <Input aria-label="搜索或输入属性值" placeholder="搜索或输入" px="3.5" h="11"
-              textStyle="md" enterKeyHint="done" value={optionQuery}
-              onChange={e => setOptionQuery(e.target.value)}
-              onKeyDown={e => {
-                if (e.key === 'Enter' && !e.nativeEvent.isComposing && picker && typeof picker === 'object') {
-                  e.preventDefault()
-                  change(picker.index, { value: trimmedQuery })
-                  setPicker(null)
-                }
-              }} />
-            {(filteredOptions.length > 0 || (trimmedQuery && !exactOptionMatch)) && <Box layerStyle="formGroup">
-              {trimmedQuery && !exactOptionMatch &&
-                <HStack as="button" w="full" minH="12" px="3.5" textStyle="md"
-                  textAlign="left" _active={{ bg: 'bg.muted' }}
-                  onClick={() => {
-                    if (picker && typeof picker === 'object') change(picker.index, { value: trimmedQuery })
-                    setPicker(null)
-                  }}>
-                  <Text flex="1" truncate>使用“{trimmedQuery}”</Text>
-                </HStack>}
-              {filteredOptions.map(option =>
-                <HStack as="button" key={option} w="full" minH="12" px="3.5" gap="2" textStyle="md"
-                  textAlign="left" _active={{ bg: 'bg.muted' }}
-                  onClick={() => {
-                    if (picker && typeof picker === 'object') change(picker.index, { value: option })
-                    setPicker(null)
-                  }}>
-                  <Text flex="1" truncate>{option}</Text>
-                  {optionField?.value === option && <Icon as={Check} boxSize="4" flexShrink="0" />}
-                </HStack>)}
-            </Box>}
-          </Stack>
-        </Drawer.Body>
-      </Drawer.Content></Drawer.Positioner></Portal>
-    </Drawer.Root>
+    <PickerDrawer open={!!optionField} title={optionField?.name.trim() || '选择属性值'}
+      action={optionField?.value ? <PlainAction onClick={() => {
+        if (picker && typeof picker === 'object') change(picker.index, { value: '' })
+        setPicker(null)
+      }}>清空</PlainAction> : undefined}
+      onClose={() => setPicker(null)}>
+      <Stack gap="3">
+        <Input aria-label="搜索或输入属性值" placeholder="搜索或输入" px="3.5" h="11"
+          textStyle="md" enterKeyHint="done" value={optionQuery}
+          onChange={e => setOptionQuery(e.target.value)}
+          onKeyDown={e => {
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing && picker && typeof picker === 'object') {
+              e.preventDefault()
+              change(picker.index, { value: trimmedQuery })
+              setPicker(null)
+            }
+          }} />
+        {(filteredOptions.length > 0 || (trimmedQuery && !exactOptionMatch)) && <Box layerStyle="formGroup">
+          {trimmedQuery && !exactOptionMatch &&
+            <HStack as="button" w="full" minH="12" px="3.5" textStyle="md"
+              textAlign="left" _active={{ bg: 'bg.muted' }}
+              onClick={() => {
+                if (picker && typeof picker === 'object') change(picker.index, { value: trimmedQuery })
+                setPicker(null)
+              }}>
+              <Text flex="1" truncate>使用“{trimmedQuery}”</Text>
+            </HStack>}
+          {filteredOptions.map(option =>
+            <HStack as="button" key={option} w="full" minH="12" px="3.5" gap="2" textStyle="md"
+              textAlign="left" _active={{ bg: 'bg.muted' }}
+              onClick={() => {
+                if (picker && typeof picker === 'object') change(picker.index, { value: option })
+                setPicker(null)
+              }}>
+              <Text flex="1" truncate>{option}</Text>
+              {optionField?.value === option && <Icon as={Check} boxSize="4" flexShrink="0" />}
+            </HStack>)}
+        </Box>}
+      </Stack>
+    </PickerDrawer>
 
     <Dialog.Root open={remove !== null} placement="center" role="alertdialog" onOpenChange={e => { if (!busy && !e.open) ask(null) }}>
       <Portal><Dialog.Backdrop /><Dialog.Positioner px="6"><Dialog.Content>
