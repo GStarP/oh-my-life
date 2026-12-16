@@ -288,13 +288,9 @@ export function Records() {
     }
   }, [anchor, list.isPending, list.isError, items.length])
 
-  // Record the anchor card ID once an anchored month's initial page arrives
+  // Track the anchor card ID returned for the current anchored month jump
   const initialAnchorId = list.data?.pages.find(p => p.anchorId !== undefined)?.anchorId
   const lastConsumedSeq = useRef(0)
-  if (anchor && anchor.seq !== lastConsumedSeq.current && initialAnchorId !== undefined) {
-    lastConsumedSeq.current = anchor.seq
-    pendingAnchor.current = { kind: 'record', id: initialAnchorId }
-  }
 
   const syncVisibleDate = useCallback(() => {
     const container = scroll.current
@@ -317,6 +313,10 @@ export function Records() {
   useLayoutEffect(() => {
     const container = scroll.current
     if (!visible || !container) return
+    if (anchor && anchor.seq !== lastConsumedSeq.current && initialAnchorId !== undefined) {
+      lastConsumedSeq.current = anchor.seq
+      pendingAnchor.current = { kind: 'record', id: initialAnchorId }
+    }
     if (pendingAnchor.current) {
       if (pendingAnchor.current.kind === 'top') {
         container.scrollTop = 0
@@ -345,7 +345,7 @@ export function Records() {
     const head = items[0]
     prevHead.current = head ? { id: head.id, offsetTop: cardRefs.current.get(head.id)?.offsetTop ?? 0 } : null
     syncVisibleDate()
-  }, [visible, items, syncVisibleDate])
+  }, [visible, items, anchor, initialAnchorId, syncVisibleDate])
 
   useEffect(() => {
     if (!active || !hasNextPage || isFetchingNextPage || isError || !end.current) return
