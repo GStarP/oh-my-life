@@ -219,25 +219,25 @@ export function BillSheet({ sheet }: { sheet: Sheet }) {
                     <Text as="span">{selectedSub.name}</Text>
                   </HStack>}
                 </HStack> : <Text textStyle="sm" color="fg.muted">请先添加分类</Text>}
-                <Text textStyle="lg" fontWeight="semibold" fontVariantNumeric="tabular-nums" color="fg" flexShrink="0" pl="2">
+                <Text textStyle="lg" fontWeight="normal" fontVariantNumeric="tabular-nums" color="fg" flexShrink="0" pl="2">
                   {expr}
                 </Text>
               </HStack>
 
               {error && <Text textStyle="xs" color="fg.error" px="1" mb="2" flex="none">{error}</Text>}
 
-              <Box flex="1" minH="40" maxH="64" overflowY="auto" overscrollBehavior="contain" mb="2.5" py="1">
+              <Box flex="none" h="40" overflowY="auto" overscrollBehavior="contain" mb="2.5" py="1">
                 {categoriesQuery.isPending ? <Flex justify="center" py="6"><Spinner size="sm" /></Flex> :
-                  <Grid templateColumns="repeat(auto-fill, minmax(var(--chakra-sizes-16), 1fr))" rowGap="3" columnGap="2">
+                  <Grid templateColumns="repeat(auto-fill, minmax(var(--chakra-sizes-14), 1fr))" rowGap="2.5" columnGap="1.5">
                     {parents.map(parent => {
                       const subs = all.filter(c => c.parent_id === parent.id)
                       const isSelected = parent.id === parentId
                       const palette = tagPalette(parent.name)
-                      return <Flex as="button" key={parent.id} direction="column" align="center" gap="1.5" py="0.5"
-                        _active={{ opacity: 0.7 }} onClick={() => handleParentTap(parent)}>
+                      return <Flex as="button" key={parent.id} direction="column" align="center" gap="1" py="0.5"
+                        transition="none" onClick={() => handleParentTap(parent)}>
                         <Box position="relative">
                           <CategoryGlyph icon={parent.icon} palette={palette} muted={!isSelected}
-                            boxSize="12" iconSize="5.5" radius="l3" />
+                            boxSize="11" iconSize="5" radius="l3" />
                           {subs.length > 0 && <Box position="absolute" bottom="-1" right="-1" minW="4.5" h="4.5" px="1"
                             borderRadius="full" bg="bg.badge" color={isSelected && selectedSub ? 'fg' : 'fg.badge'}
                             textStyle="xs" lineHeight="1" display="flex" alignItems="center" justifyContent="center"
@@ -250,10 +250,9 @@ export function BillSheet({ sheet }: { sheet: Sheet }) {
                           color={isSelected ? 'fg' : 'fg.subtle'} truncate>{parent.name}</Text>
                       </Flex>
                     })}
-                    <Flex as="button" direction="column" align="center" gap="1.5" py="0.5"
-                      _active={{ opacity: 0.7 }}
-                      onClick={() => setManageCategories(direction)}>
-                      <Flex align="center" justify="center" boxSize="12" borderRadius="l3" bg="bg.muted" color="fg.subtle">
+                    <Flex as="button" direction="column" align="center" gap="1" py="0.5"
+                      transition="none" onClick={() => setManageCategories(direction)}>
+                      <Flex align="center" justify="center" boxSize="11" borderRadius="l3" bg="bg.muted" color="fg.subtle">
                         <Icon as={Settings2} boxSize="5" />
                       </Flex>
                       <Text w="full" textAlign="center" textStyle="xs" color="fg.subtle" truncate>管理分类</Text>

@@ -72,11 +72,11 @@ export function SymbolIcon({ name, boxSize = '5' }: { name: IconName, boxSize?: 
   return <Icon as={symbols[name]} boxSize={boxSize} strokeWidth={1.75} />
 }
 
-export const tagPalettes = ['red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink'] as const
+export const tagPalettes = ['red', 'orange', 'yellow', 'green', 'teal', 'cyan', 'blue', 'purple', 'pink'] as const
 
 export function tagPalette(name: string) {
   if (!name) return 'gray' as const
-  let h = 0x811c9dc5
+  let h = 568765
   for (const ch of name) {
     h ^= ch.codePointAt(0)!
     h = Math.imul(h, 0x01000193)

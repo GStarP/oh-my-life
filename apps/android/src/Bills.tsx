@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { icons, type Bill, type BillCategory, type BillDirection, type DailyTotal, type Icon as IconName } from 'life'
 import { ArrowLeft, Calendar, Pencil, Plus, Trash2 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { SettingsButton, SyncButton } from './BarButtons'
 import {
   billBusyAtom, billCategoriesAtom, billCategoryEditorAtom, billConfirmAtom, billMonthPickerAtom,
@@ -87,6 +87,7 @@ export function BillCategoryEditorDrawer({
   const [name, setName] = useState('')
   const [icon, setIcon] = useState<IconName>('utensils')
   const [error, setError] = useState('')
+  const activeIconRef = useRef<HTMLButtonElement | null>(null)
 
   useEffect(() => {
     if (!target) return
@@ -98,6 +99,8 @@ export function BillCategoryEditorDrawer({
       setName('')
       setIcon(target.parent ? target.parent.icon : 'utensils')
     }
+    const frame = requestAnimationFrame(() => activeIconRef.current?.scrollIntoView({ block: 'nearest' }))
+    return () => cancelAnimationFrame(frame)
   }, [target])
 
   const parent = target?.parent ?? null
@@ -137,7 +140,7 @@ export function BillCategoryEditorDrawer({
     <Portal>
       <Drawer.Backdrop pointerEvents="auto" />
       <Drawer.Positioner>
-        <Drawer.Content>
+        <Drawer.Content maxH="72dvh">
           <Drawer.Header>
             <Drawer.Title flex="1" truncate>{title}</Drawer.Title>
             <PlainAction disabled={busy} onClick={() => void save()}>保存</PlainAction>
@@ -158,12 +161,17 @@ export function BillCategoryEditorDrawer({
                   {icons.map(ic => {
                     const active = ic === icon
                     const colored = active && palette !== 'gray'
-                    return <Button key={ic} variant="plain" w="full" h="auto" minH="0" aspectRatio="1" p="0"
+                    const isParentIcon = parent !== null && ic === parent.icon
+                    return <Button key={ic} ref={active ? activeIconRef : undefined} variant="plain"
+                      position="relative" transition="none" w="full" h="auto" minH="0" aspectRatio="1" p="0"
                       borderRadius="l3" aria-label={ic} colorPalette={colored ? palette : 'gray'}
                       bg={active ? colored ? 'colorPalette.500' : 'bg.inverted' : 'bg.subtle'}
                       color={active ? colored ? 'white' : 'fg.inverted' : 'fg.subtle'}
-                      _active={{ bg: 'bg.muted' }} onClick={() => setIcon(ic)}>
+                      onClick={() => setIcon(ic)}>
                       <SymbolIcon name={ic} boxSize="5" />
+                      {isParentIcon && <Box as="span" position="absolute" top="1" right="1" px="1"
+                        borderRadius="l1" textStyle="xs" lineHeight="1.2" fontWeight="medium"
+                        bg={active ? 'bg.panel' : 'bg.badge'} color={active ? 'fg' : 'fg.badge'}>父</Box>}
                     </Button>
                   })}
                 </Grid>
@@ -237,14 +245,14 @@ export function BillCategories() {
       {list.isPending ? <EmptyState><Spinner /></EmptyState> : list.error ?
         <EmptyState><Button variant="subtle" onClick={() => list.refetch()}>重试</Button></EmptyState> :
         !parents.length ? <EmptyState>暂无分类</EmptyState> :
-        <Grid templateColumns="repeat(auto-fill, minmax(var(--chakra-sizes-16), 1fr))" rowGap="3" columnGap="2" pt="2">
+        <Grid templateColumns="repeat(auto-fill, minmax(var(--chakra-sizes-14), 1fr))" rowGap="3" columnGap="1.5" pt="2">
           {parents.map(parent => {
             const subCount = all.filter(c => c.parent_id === parent.id).length
             const palette = tagPalette(parent.name)
             return <Flex as="button" key={parent.id} direction="column" align="center" gap="1.5" py="1"
-              _active={{ opacity: 0.7 }} onClick={() => setParentDetailId(parent.id)}>
+              transition="none" onClick={() => setParentDetailId(parent.id)}>
               <Box position="relative">
-                <CategoryGlyph icon={parent.icon} palette={palette} boxSize="12" iconSize="5.5" radius="l3" />
+                <CategoryGlyph icon={parent.icon} palette={palette} boxSize="11" iconSize="5" radius="l3" />
                 {subCount > 0 && <Box position="absolute" bottom="-1" right="-1" minW="4.5" h="4.5" px="1"
                   borderRadius="full" bg="bg.badge" color="fg.badge" textStyle="xs" lineHeight="1"
                   display="flex" alignItems="center" justifyContent="center" fontVariantNumeric="tabular-nums">
@@ -400,7 +408,11 @@ export function Bills() {
     </TopBar>
 
     {list.isPending ? <EmptyState><Spinner /></EmptyState> :
-      !groups.length && !list.isError ? <EmptyState>{filter ? '没有匹配的账单' : '暂无账单'}</EmptyState> : <>
+      !groups.length && list.isError ? <EmptyState>
+        <Text>{list.error.message}</Text>
+        <Button variant="subtle" onClick={() => void list.refetch()}>重试</Button>
+      </EmptyState> :
+      !groups.length ? <EmptyState>{filter ? '没有匹配的账单' : '暂无账单'}</EmptyState> : <>
         {!!groups.length && <HStack flex="none" h="10" pl="5" pr="3.5" justify="space-between" align="center" bg="bg">
           <HStack gap="3" minW="0">
             <Text textStyle="sm" fontWeight="semibold" color="fg.subtle" fontVariantNumeric="tabular-nums">
@@ -416,7 +428,7 @@ export function Bills() {
         <ScrollArea ref={scroll} position="relative" pb="20" {...handlers}
           onScroll={e => { handlers.onScroll(); onScroll(e.currentTarget) }}>
           {groups.map(([date, dayItems], groupIdx) => <Box as="section" key={date} mb="3">
-            {(groupIdx > 0 || list.hasPreviousPage) && <HStack h="9" px="1.5" justify="space-between" align="center">
+            {(groupIdx > 0 || list.hasPreviousPage) && <HStack h="9" px="1.5" gap="3" align="center">
               <Text textStyle="sm" fontWeight="semibold" color="fg.subtle">{dayLabel(date, today)}</Text>
               <DailySummary total={dayTotals[date]} />
             </HStack>}
@@ -430,7 +442,7 @@ export function Bills() {
                   <CategoryGlyph icon={item.parent_icon} palette={palette} boxSize="10" iconSize="5" />
                   <Box flex="1" minW="0">
                     <HStack gap="1.5" align="center">
-                      <Text textStyle="md" fontWeight="medium" color="fg" truncate>{item.parent_name}</Text>
+                      <Text textStyle="sm" fontWeight="medium" color="fg" truncate>{item.parent_name}</Text>
                       {item.sub_name && item.sub_icon && <HStack layerStyle="pill" gap="1" textStyle="xs" fontWeight="medium"
                         colorPalette={palette} bg="colorPalette.subtle" color="colorPalette.fg" flexShrink="0">
                         <SymbolIcon name={item.sub_icon} boxSize="3" />
@@ -439,7 +451,7 @@ export function Bills() {
                     </HStack>
                     {item.note && <Text textStyle="xs" color="fg.muted" truncate mt="0.5">{item.note}</Text>}
                   </Box>
-                  <Text textStyle="md" fontWeight="semibold" fontVariantNumeric="tabular-nums" flexShrink="0"
+                  <Text textStyle="md" fontWeight="normal" fontVariantNumeric="tabular-nums" flexShrink="0"
                     color={item.direction === 'income' ? 'green.fg' : 'fg'}>
                     {item.direction === 'income' ? `+${formatCents(item.amount_cents)}` : `-${formatCents(item.amount_cents)}`}
                   </Text>

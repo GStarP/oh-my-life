@@ -129,7 +129,13 @@ export async function refreshSyncStatus(options?: { manual?: boolean }) {
     if (myMutation !== mutationGen) return
     const message = error instanceof Error ? error.message : String(error)
     store.set(syncStateAtom, { kind: 'error', message, previous })
-    if (options?.manual) report('无法检查云端状态：' + message)
+    const remoteHigher = /Remote schema version (\d+), expected (\d+)/.exec(message)
+    if (message.includes('请升级应用') || (remoteHigher && Number(remoteHigher[1]) > Number(remoteHigher[2]))) {
+      if (options?.manual) report('请升级应用')
+      else store.set(noticeAtom, '请升级应用')
+    } else if (message.includes('请点击右上角同步最新数据')) {
+      if (options?.manual) report(message)
+    } else if (options?.manual) report('无法检查云端状态：' + message)
     else store.set(noticeAtom, '无法检查云端状态')
   }
 }

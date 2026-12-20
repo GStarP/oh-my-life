@@ -54,7 +54,7 @@ export function access(replica: Replica) {
       if (actual > version) throw Error('请升级应用')
       if (actual !== version) {
         if (allowOld && actual > 0) return null
-        throw Error('请先下载新版数据库')
+        throw Error('请点击右上角同步最新数据')
       }
       initialized = db
     }

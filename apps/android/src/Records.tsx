@@ -128,7 +128,11 @@ export function Records() {
       <SyncButton />
     </TopBar>
     {list.isPending || templates.isPending ? <EmptyState><Spinner /></EmptyState> :
-      !groups.length && !list.isError && !templates.error ? <EmptyState>{filter ? '没有匹配的记录' : '暂无记录'}</EmptyState> : <>
+      !groups.length && (list.isError || templates.error) ? <EmptyState>
+        <Text>{(list.error ?? templates.error)?.message}</Text>
+        <Button variant="subtle" onClick={() => void (templates.error ? templates.refetch() : list.refetch())}>重试</Button>
+      </EmptyState> :
+      !groups.length ? <EmptyState>{filter ? '没有匹配的记录' : '暂无记录'}</EmptyState> : <>
         {!!groups.length && <HStack flex="none" h="10" pl="5" pr="3.5" justify="space-between" align="center" bg="bg">
           <Text textStyle="sm" fontWeight="semibold" color="fg.subtle" fontVariantNumeric="tabular-nums">
             {dayLabel(displayDate, today)}
