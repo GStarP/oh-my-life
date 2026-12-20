@@ -17,6 +17,15 @@ export function normalizeDue(value: string | null) {
   return value.replace(/ 00:00$/, '')
 }
 
+export function nextMonthStart(month: string) {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw Error('无效月份')
+  const year = Number(month.slice(0, 4))
+  const m = Number(month.slice(5, 7))
+  return m === 12
+    ? `${String(year + 1).padStart(4, '0')}-01-01 00:00:00`
+    : `${month.slice(0, 4)}-${String(m + 1).padStart(2, '0')}-01 00:00:00`
+}
+
 export function deadline(due: string | null, now = new Date()) {
   if (!due) return null
   const [date, time] = due.split(' ')

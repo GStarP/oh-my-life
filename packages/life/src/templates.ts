@@ -4,8 +4,10 @@ import { nowAtEight } from './time'
 export const icons = [
   'utensils', 'circle-dollar-sign', 'book-open', 'chess-pawn', 'heart-pulse', 'aperture', 'package', 'library', 'wallet', 'shopping-bag',
   'film', 'music', 'gamepad-2', 'map-pin', 'star', 'dumbbell', 'plane', 'house', 'camera', 'coffee',
+  'cup-soda', 'car', 'train-front', 'bus', 'bike', 'fuel', 'shirt', 'smartphone', 'zap', 'tv',
+  'ticket', 'trending-up', 'banknote', 'receipt', 'credit-card', 'pill', 'graduation-cap', 'gift', 'paw-print', 'sparkles',
 ] as const
-type Icon = typeof icons[number]
+export type Icon = typeof icons[number]
 export type Field = { name: string } & (
   { kind: 'text' | 'number' | 'boolean' } | { kind: 'option', options: string[] }
 )

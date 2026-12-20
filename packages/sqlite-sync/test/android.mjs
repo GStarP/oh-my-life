@@ -80,7 +80,7 @@ const request = (method, init) => client.fetch(store.url, { method, redirect: 'e
 if ((await request('HEAD')).status !== 404) throw Error('Expected a fresh test key')
 
 try {
-  for (const phase of life ? ['local', 'reopen', 'records', 'exchange', 'recovery'] : ['initial', 'restart', 'changes', 'failures']) {
+  for (const phase of life ? ['local', 'reopen', 'records', 'bills', 'exchange', 'recovery'] : ['initial', 'restart', 'changes', 'failures']) {
     const host = await launch()
     try {
       for (let i = 0; i < 50; i++) {

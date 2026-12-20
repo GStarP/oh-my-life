@@ -1,17 +1,21 @@
 import { App as Android } from '@capacitor/app'
 import { Box, Flex, HStack, Icon, IconButton, Switch, Text } from '@chakra-ui/react'
 import { getDefaultStore, useAtom, useAtomValue, useSetAtom } from 'jotai'
-import { ArrowLeft, BookOpen, ChevronRight, CircleCheck, X } from 'lucide-react'
+import { ArrowLeft, BookOpen, ChevronRight, CircleCheck, CircleDollarSign, X } from 'lucide-react'
 import { useEffect } from 'react'
+import { BillCategories, Bills } from './Bills'
+import { BillSheet } from './BillSheet'
 import { CloudPage } from './CloudPage'
 import { ImagePreview } from './RecordImages'
 import { Records, Templates } from './Records'
 import { RecordSheet } from './RecordSheet'
 import { SyncDialog } from './SyncDialog'
 import {
-  bumpImageRevision, cloudAtom, cloudBusyAtom, cloudConfirmAtom, cloudPageAtom, confirmAtom, darkAtom,
-  editorAtom, errorAtom, life, monthPickerAtom, noticeAtom, onLocalMutation, previewAtom, queries, recordBusyAtom,
-  recordPickerAtom, recordSheetAtom, refreshSyncStatus, removalAtom, setDark, settingsAtom, syncModalAtom, tabAtom, templatesAtom,
+  billBusyAtom, billCategoriesAtom, billCategoryEditorAtom, billConfirmAtom, billMonthPickerAtom,
+  billParentDetailAtom, billSheetAtom, billSubPickerAtom, bumpImageRevision, cloudAtom, cloudBusyAtom,
+  cloudConfirmAtom, cloudPageAtom, confirmAtom, darkAtom, editorAtom, errorAtom, life, monthPickerAtom,
+  noticeAtom, onLocalMutation, previewAtom, queries, recordBusyAtom, recordPickerAtom, recordSheetAtom,
+  refreshSyncStatus, removalAtom, setDark, settingsAtom, syncModalAtom, tabAtom, templatesAtom,
 } from './state'
 import { Todos } from './Todos'
 import { Page, ScrollArea, TopBar } from './ui'
@@ -25,8 +29,15 @@ function back() {
     return
   }
   if (store.get(previewAtom)) { store.set(previewAtom, null); return }
-  if (store.get(recordBusyAtom) || store.get(cloudBusyAtom)) return
+  if (store.get(recordBusyAtom) || store.get(cloudBusyAtom) || store.get(billBusyAtom)) return
   if (store.get(cloudConfirmAtom)) store.set(cloudConfirmAtom, null)
+  else if (store.get(billConfirmAtom) !== null) store.set(billConfirmAtom, null)
+  else if (store.get(billCategoryEditorAtom) !== null) store.set(billCategoryEditorAtom, null)
+  else if (store.get(billSubPickerAtom) !== null) store.set(billSubPickerAtom, null)
+  else if (store.get(billParentDetailAtom) !== null) store.set(billParentDetailAtom, null)
+  else if (store.get(billCategoriesAtom)) store.set(billCategoriesAtom, false)
+  else if (store.get(billSheetAtom) !== null) store.set(billSheetAtom, null)
+  else if (store.get(billMonthPickerAtom)) store.set(billMonthPickerAtom, false)
   else if (store.get(removalAtom) !== null) store.set(removalAtom, null)
   else if (store.get(recordPickerAtom) !== null) store.set(recordPickerAtom, null)
   else if (store.get(recordSheetAtom)) store.set(recordSheetAtom, null)
@@ -44,6 +55,7 @@ function back() {
 function SettingsPage() {
   const show = useSetAtom(settingsAtom)
   const [templates, manage] = useAtom(templatesAtom)
+  const [billCategories, manageBillCategories] = useAtom(billCategoriesAtom)
   const [cloudPage, openCloud] = useAtom(cloudPageAtom)
   const cloud = useAtomValue(cloudAtom)
   const dark = useAtomValue(darkAtom)
@@ -52,6 +64,7 @@ function SettingsPage() {
     : update.phase === 'downloading' ? (update.progress !== null && update.progress >= 0 ? `下载中 ${update.progress}%` : '下载中…')
     : update.currentVersion ? `v${update.currentVersion}` : ''
   if (templates) return <Templates />
+  if (billCategories) return <BillCategories />
   if (cloudPage) return <CloudPage />
   return <Page>
     <TopBar>
@@ -93,6 +106,14 @@ function SettingsPage() {
           <Icon as={ChevronRight} boxSize="4" color="fg.muted" />
         </HStack>
       </Box>
+      <Text as="h2" textStyle="sm" fontWeight="semibold" color="fg.subtle" px="1.5" mt="4" mb="1.5">记账</Text>
+      <Box layerStyle="card">
+        <HStack as="button" w="full" minH="14" px="4" gap="3" textStyle="md" textAlign="left"
+          _active={{ bg: 'bg.muted' }} onClick={() => manageBillCategories('expense')}>
+          <Text flex="1">分类管理</Text>
+          <Icon as={ChevronRight} boxSize="4" color="fg.muted" />
+        </HStack>
+      </Box>
     </ScrollArea>
   </Page>
 }
@@ -100,7 +121,9 @@ function SettingsPage() {
 export function App() {
   const [tab, select] = useAtom(tabAtom)
   const settings = useAtomValue(settingsAtom)
+  const billCategories = useAtomValue(billCategoriesAtom)
   const sheet = useAtomValue(recordSheetAtom)
+  const billSheet = useAtomValue(billSheetAtom)
   const [notice, notify] = useAtom(noticeAtom)
   useEffect(() => {
     if (!notice) return
@@ -115,6 +138,7 @@ export function App() {
         bumpImageRevision()
       } else {
         void queries.invalidateQueries({ queryKey: [change] })
+        if (change === 'bills.categories') void queries.invalidateQueries({ queryKey: ['bills'] })
         onLocalMutation()
       }
     })
@@ -132,11 +156,12 @@ export function App() {
   }, [])
 
   return <>
-    <Flex as="main" hidden={settings} direction="column" h="full" minH="0">
+    <Flex as="main" hidden={settings || Boolean(billCategories)} direction="column" h="full" minH="0">
       <Box hidden={tab !== 'todos'} flex="1" minH="0"><Todos /></Box>
       <Box hidden={tab !== 'records'} flex="1" minH="0"><Records /></Box>
+      <Box hidden={tab !== 'bills'} flex="1" minH="0"><Bills /></Box>
       <HStack as="nav" aria-label="子应用" bg="bg" px="3" py="0.5" flex="none">
-        {([['todos', '待办', CircleCheck], ['records', '记录', BookOpen]] as const).map(([key, name, Glyph]) => {
+        {([['todos', '待办', CircleCheck], ['records', '记录', BookOpen], ['bills', '记账', CircleDollarSign]] as const).map(([key, name, Glyph]) => {
           const active = tab === key
           return <Flex as="button" key={key} flex="1" h="12" direction="column" align="center" justify="center"
             gap="0.5" textStyle="xs" fontWeight={active ? 'semibold' : 'medium'}
@@ -149,7 +174,9 @@ export function App() {
       </HStack>
     </Flex>
     {settings && <SettingsPage />}
+    {!settings && billCategories && <BillCategories />}
     {sheet && <RecordSheet key={sheet === 'choose' ? sheet : sheet.kind} sheet={sheet} />}
+    {billSheet && <BillSheet key={billSheet.kind === 'edit' ? `edit-${billSheet.item.id}` : 'create'} sheet={billSheet} />}
     <ImagePreview />
     <SyncDialog />
     {notice && <Box role="status" position="fixed" bottom="calc(4.5rem + var(--bottom))" left="50%" translate="-50% 0"

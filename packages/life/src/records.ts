@@ -2,7 +2,7 @@ import type { Database } from 'sqlite-sync'
 import { rows, run, type Access } from './db'
 import { attributes, templates, type Attributes } from './templates'
 import type { ImageInput, Images } from './images'
-import { timestamp } from './time'
+import { nextMonthStart, timestamp } from './time'
 
 export interface LifeRecord {
   id: number
@@ -36,15 +36,6 @@ async function typeCondition(db: Database, type: string | undefined, conditions:
     .map(t => t.type).filter(t => t.trim().toLowerCase() === filter)
   conditions.push('type IN (SELECT value FROM json_each(?))')
   params.push(JSON.stringify(types))
-}
-
-function nextMonthStart(month: string) {
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw Error('无效月份')
-  const year = Number(month.slice(0, 4))
-  const m = Number(month.slice(5, 7))
-  return m === 12
-    ? `${String(year + 1).padStart(4, '0')}-01-01 00:00:00`
-    : `${month.slice(0, 4)}-${String(m + 1).padStart(2, '0')}-01 00:00:00`
 }
 
 async function page(db: Database, { type, limit = 50, cursor, direction = 'older', month }: Query) {

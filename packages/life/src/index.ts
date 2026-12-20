@@ -1,4 +1,5 @@
 import { synchronize, verifyBucket } from './sync'
+import { bills } from './bills'
 import { images } from './images'
 import { records } from './records'
 import { createReplica, type ExternalStore } from 'sqlite-sync'
@@ -7,7 +8,8 @@ import { todos } from './todos'
 
 export { PendingImages, verifyBucket, type SyncOptions } from './sync'
 export type { ExternalStore } from 'sqlite-sync'
-export { icons, editFields, type Field, type Template, type Attributes } from './templates'
+export { icons, editFields, type Icon, type Field, type Template, type Attributes } from './templates'
+export type { Bill, BillCategory, BillCategoryInput, BillDirection, BillInput, DailyTotal } from './bills'
 export type { LifeRecord, MonthCount, RecordInput } from './records'
 export type { Todo } from './todos'
 export type { Change } from './db'
@@ -30,6 +32,7 @@ export function createLife({ local_dir, bucket, prefix = 'data/' }: Config) {
   return {
     todos: todos(api),
     records: records(api, files),
+    bills: bills(api),
     subscribe: api.subscribe,
     sync: synchronize(api, replica, files, () => current, prefix),
     check: api.check,

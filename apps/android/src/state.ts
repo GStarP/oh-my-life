@@ -2,7 +2,7 @@ import { Preferences } from '@capacitor/preferences'
 import { registerPlugin, SystemBars, SystemBarsStyle } from '@capacitor/core'
 import { QueryClient } from '@tanstack/react-query'
 import { atom, getDefaultStore } from 'jotai'
-import { createLife, type LifeRecord, type Template } from 'life'
+import { createLife, type Bill, type BillCategory, type BillDirection, type LifeRecord, type Template } from 'life'
 import { loadCloudConfig, parseCloud, saveCloudConfig, type CloudConfig } from './cloud'
 import { clearImageCache } from './images'
 
@@ -28,7 +28,7 @@ export type SyncState =
   | { kind: 'ready', status: SyncStatus }
   | { kind: 'error', message: string, previous?: SyncStatus }
 
-export const tabAtom = atom<'todos' | 'records'>('todos')
+export const tabAtom = atom<'todos' | 'records' | 'bills'>('todos')
 export const cloudAtom = atom<CloudConfig | null>(null)
 export const syncStateAtom = atom<SyncState>({ kind: 'unconfigured' })
 export const pendingImagesAtom = atom(false)
@@ -39,6 +39,22 @@ export const cloudPageAtom = atom(false)
 export const cloudConfirmAtom = atom<CloudConfig | null>(null)
 export const cloudBusyAtom = atom(false)
 export const templatesAtom = atom(false)
+export const billCategoriesAtom = atom<false | BillDirection>(false)
+export const billMonthPickerAtom = atom(false)
+export const billSheetAtom = atom<null | { kind: 'create' } | { kind: 'edit', item: Bill }>(null)
+export const billSubPickerAtom = atom<BillCategory | null>(null)
+export const billParentDetailAtom = atom<number | null>(null)
+export const billCategoryEditorAtom = atom<
+  null
+  | { mode: 'create', direction: BillDirection, parent: BillCategory | null }
+  | { mode: 'edit', category: BillCategory, parent: BillCategory | null }
+>(null)
+export const billConfirmAtom = atom<
+  null
+  | { kind: 'bill', id: number }
+  | { kind: 'subcategory', sub: BillCategory, parentName: string }
+>(null)
+export const billBusyAtom = atom(false)
 export const monthPickerAtom = atom(false)
 export type RecordPicker = null | 'addField' | 'icon' | { kind: 'option', index: number }
 export const recordSheetAtom = atom<null | 'choose' | { kind: 'record', item?: LifeRecord, template?: Template } | { kind: 'template', template?: Template }>(null)

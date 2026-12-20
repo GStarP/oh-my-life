@@ -1,6 +1,6 @@
 # life · 客户端业务逻辑与数据库
 
-Android 和 Agent 使用[同一套表结构](../packages/life/schema.sql)。待办、生活记录和模板保存在同一个 SQLite 文件中。原图独立存放，数据库只保存图片引用。设备偏好、凭证和[同步基线](sqlite-sync.md#如何判断变化)留在库外。
+Android 和 Agent 使用[同一套表结构](../packages/life/schema.sql)。待办、生活记录、模板、记账与分类保存在同一个 SQLite 文件中。原图独立存放，数据库只保存图片引用。设备偏好、凭证和[同步基线](sqlite-sync.md#如何判断变化)留在库外。
 
 ## 客户端接口
 
@@ -23,19 +23,22 @@ const life = createLife({
 | `life.records` | `list({ type, cursor, direction, month, limit })`、`months({ type })`、`save(record)`、`delete(id)` | 双向分页、按月定位与月度计数、模板匹配、属性校验和[图片引用](#图片引用) |
 | `life.records.templates` | `list()`、`save(template)`、`delete(type)` | 校验类型和预置属性，按[类型模板规则](产品.md#类型模板)保存 |
 | `life.records.images` | `get(sha256)` | 读取原图。客户端负责选图、解码和压缩，随记录提交处理后的图片 |
+| `life.bills` | `list({ category, cursor, direction, month, limit })`、`months({ category })`、`save(bill)`、`delete(id)` | 双向分页、当日收支汇总、按月定位与月度计数、分类筛选及金额/外键校验 |
+| `life.bills.categories` | `list()`、`save(category)`、`delete(id)` | 维护两级收支分类与引用计数；拒绝删除大类，删除子类时同事务将账单退回大类 |
 | `life` | [手动同步](架构.md#android-手动同步) | 协调数据库、图片和业务访问，向客户端报告进度并请求冲突选择；提供 `configure(bucket)` 轮换配置、`reset(bucket)` 换源清理与只读 `verifyBucket(bucket, prefix)` 验证 |
 
 - `todos.create({ title })` 返回新 ID。更新完成状态传 `{ completed: true }`。移动目标是 `'highest'` 或 `{ id, side: 'before' | 'after' }`。列表返回截止提示，跨时间边界时可用 `deadline(due_at, now)` 重算。
 - 记录列表返回 `{ items, next, prev }`。默认向更早翻页（`direction: 'older'`），下一页传 `cursor: next`，按月定位传 `month: 'YYYY-MM'`（筛选 `occurred_at` 早于次月零点）；向更新翻页传 `direction: 'newer'` 和 `cursor: prev`，返回结果仍保持降序。`records.months({ type })` 按月降序返回当前筛选下有记录的 `{ month, count }`。保存返回记录 ID。`occurred_at` 可用 `nowAtEight()` 初始化。模板仅作录入帮填，不锁定类型和属性：新建时传 `editFields(undefined, template)` 预填字段，编辑时按类型原文匹配模板调用 `editFields(record.attributes, template)` 为同名选项属性附加建议值。
 - 记录和模板按表单整体保存。记录无 ID 时新建，有 ID 时只更新对应记录。`images` 按最终顺序混排已有摘要和新图 `{ base64 }`，省略表示无图。`images.get` 返回原图 Base64，不带数据 URL 前缀。
 - 模板输入用 `mode` 区分 `create` 和 `edit`。新建时同名报错，编辑时按原类型定位，只更新图标和预置属性。记录或模板的编辑目标已不存在时返回错误，避免重新创建已删除的数据。
+- 账单列表返回 `{ items, days, next, prev }`，`days` 为当前页涉及日期在同筛选条件下的完整当日收支汇总（跨分页边界仍准确）。账单金额以正整数分（`amount_cents`）保存。
 
 `check()` 返回[数据库状态](sqlite-sync.md#方向选择)。`sync()` 返回 `upload`、`download`、`synced` 或 `cancel`。冲突回调缺省时取消。进度回调接收 `{ stage, current, total }`，每项开始时从 1 计数。数据库已安装但原图下载失败时，`PendingImages.remaining` 给出待下载数量。交互见[手动同步](产品.md#手动同步)。
 
 ## 数据变更通知
 
 ```ts
-type Change = 'todos' | 'records' | 'records.templates' | 'database'
+type Change = 'todos' | 'records' | 'records.templates' | 'bills' | 'bills.categories' | 'database'
 subscribe(listener: (change: Change) => void): () => void
 ```
 
@@ -43,7 +46,7 @@ subscribe(listener: (change: Change) => void): () => void
 - 本地业务操作成功提交后，按待办、记录或模板发送一次对应通知。图片引用随记录提交，只发 `records`。批量重排也只发一次。取消、回滚或未发生修改时不通知。
 - 新工作库切换成功且可读取时发一次 `database`，无需等待图片下载。检查、上传和单独处理图片均不触发该通知。
 
-## 四张表
+## 六张表
 
 | 表 | 一行表示 | 关键约定 |
 | --- | --- | --- |
@@ -51,6 +54,8 @@ subscribe(listener: (change: Change) => void): () => void
 | `records` | 一次生活事件 | `type` 用于分类和筛选，空字符串表示未分类。`name` 是可自由填写的记录名称 |
 | `record_templates` | 一种类型的录入模板 | 类型原文唯一，区分大小写。记录独立于模板，删除模板不影响历史记录 |
 | `record_images` | 一张图片在某条记录中的位置 | 按记录和位置唯一，同一文件可以被多条记录引用 |
+| `bill_categories` | 一个记账大类或子类 | `direction` 为 `expense`/`income`；`parent_id` 为 NULL 表示大类，非空指向大类（最多两级）。同方向大类唯一、同大类下子类唯一 |
+| `bills` | 一笔收支账单 | `amount_cents` 为正整数分；`category_id` 外键关联 `bill_categories`，收支方向由分类推导 |
 
 - 待办和记录插入时省略 `id`。SQLite 在同一库的同一张表内自动递增，不复用已提交后删除的编号。换库后不得沿用旧库的 ID 或分页游标。
 - 时间格式和时区见[建库 SQL](../packages/life/schema.sql)。按记录日期统计时直接使用 `date(occurred_at)`，避免重复转换时区。
@@ -93,6 +98,12 @@ SQLite 约束列类型、必填项、主外键、JSON 外层结构和作为文�
 ```
 
 写入方按[类型模板规则](产品.md#类型模板)校验类型与图标，按[记录属性](产品.md#记录属性)校验内部字段、重名和空值。
+
+### 记账与分类
+
+- [账单列表](产品.md#记账列表与筛选)复用与生活记录相同的双向游标分页与按月汇总规则。分类筛选先匹配 `bill_categories.name`（`trim().toLowerCase()`）：命中大类时同时纳入其全部子类，命中子类时仅筛选该子类。每次分页查询同步返回当页涉及日期在同筛选条件下的完整当日收支汇总。
+- 分类最多两级（`parent_id` 为 `NULL` 表示大类，非空必须指向同方向的已有大类），按 `created_at ASC, id ASC` 排列。同方向大类唯一、同大类下子类唯一。客户端不支持删除大类；删除子类时在同一事务内先将该子类下账单的 `category_id` 更新为对应 `parent_id`，再删除子类。
+- 账单金额以正整数分（`amount_cents > 0`）保存，`occurred_at` 精确到分钟（编辑未改时间则保留原秒数）。
 
 ### 图片引用
 

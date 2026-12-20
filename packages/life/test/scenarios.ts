@@ -156,6 +156,81 @@ export async function records() {
   await resettable.reset(null)
 }
 
+// Two-level bill categories, subcategory deletion fallback to parent, filtering, pagination & daily totals.
+export async function bills() {
+  const life = createLife({ local_dir: 'offline', bucket: null })
+  const b = life.bills
+  const events: string[] = []
+  const stop = life.subscribe(change => events.push(change))
+
+  const food = await b.categories.save({ direction: 'expense', name: ' 吃喝 ', icon: 'utensils' })
+  const traffic = await b.categories.save({ direction: 'expense', name: '交通', icon: 'car' })
+  const rail = await b.categories.save({ direction: 'expense', parent_id: traffic, name: '高铁', icon: 'train-front' })
+  const metro = await b.categories.save({ direction: 'expense', parent_id: traffic, name: '地铁', icon: 'train-front' })
+  const salary = await b.categories.save({ direction: 'income', name: '工资', icon: 'banknote' })
+
+  await fails(b.categories.save({ direction: 'expense', name: '吃喝', icon: 'utensils' }), '已存在')
+  await fails(b.categories.save({ direction: 'expense', parent_id: traffic, name: '高铁', icon: 'train-front' }), '已存在')
+  await fails(b.categories.save({ direction: 'expense', parent_id: rail, name: '三层', icon: 'car' }), '两级')
+  await fails(b.categories.save({ direction: 'income', parent_id: traffic, name: '跨向', icon: 'car' }), '一致')
+  await fails(b.categories.delete(traffic), '不支持删除大类')
+  equal(events.length, 5)
+
+  // Editing category without change must not emit notification; renaming updates linked bills.
+  await b.categories.save({ id: rail, direction: 'expense', name: '高铁', icon: 'train-front' })
+  equal(events.length, 5)
+  await b.categories.save({ id: rail, direction: 'expense', name: '动车', icon: 'train-front' })
+  equal(events.length, 6)
+
+  const b1 = await b.save({ occurred_at: '2026-12-19 10:00:00', amount_cents: 990, category_id: food, note: ' 罗森 ' })
+  const b2 = await b.save({ occurred_at: '2026-12-19 12:00:00', amount_cents: 14800, category_id: rail, note: '出差' })
+  const b3 = await b.save({ occurred_at: '2026-12-19 18:00:00', amount_cents: 400, category_id: metro, note: '' })
+  const b4 = await b.save({ occurred_at: '2026-12-19 19:00:00', amount_cents: 200000, category_id: salary, note: '发薪' })
+  const b5 = await b.save({ occurred_at: '2026-11-15 08:30:00', amount_cents: 2500, category_id: traffic, note: '打车未选子类' })
+  await fails(b.save({ occurred_at, amount_cents: 0, category_id: food }), '大于 0')
+  await fails(b.save({ occurred_at, amount_cents: 100, category_id: 999999 }), '分类不存在')
+
+  // Check list, parent/sub resolution, daily totals, filter, and month counts.
+  const all = await b.list()
+  equal(all.items.map(i => [i.id, i.parent_name, i.sub_name, i.note]), [
+    [b4, '工资', null, '发薪'],
+    [b3, '交通', '地铁', ''],
+    [b2, '交通', '动车', '出差'],
+    [b1, '吃喝', null, '罗森'],
+    [b5, '交通', null, '打车未选子类'],
+  ])
+  equal(all.days['2026-12-19'], { expense_cents: 990 + 14800 + 400, income_cents: 200000 })
+  equal(all.days['2026-11-15'], { expense_cents: 2500, income_cents: 0 })
+
+  // Filtering by parent matches parent + all subcategories; filtering by subcategory matches only that subcategory.
+  equal((await b.list({ category: ' 交通 ' })).items.map(i => i.id), [b3, b2, b5])
+  equal((await b.list({ category: '动车' })).items.map(i => i.id), [b2])
+  equal(await b.months({ category: '交通' }), [
+    { month: '2026-12', count: 2 },
+    { month: '2026-11', count: 1 },
+  ])
+
+  // Daily totals remain accurate even when page splits a day.
+  const split = await b.list({ limit: 2 })
+  equal(split.items.length, 2)
+  equal(split.days['2026-12-19'], { expense_cents: 990 + 14800 + 400, income_cents: 200000 })
+
+  // Deleting a subcategory moves its bills back to the parent category.
+  await b.categories.delete(rail)
+  const afterDel = (await b.list({ category: '交通' })).items
+  equal(afterDel.find(i => i.id === b2)?.category_id, traffic)
+  equal(afterDel.find(i => i.id === b2)?.sub_id, null)
+  equal(afterDel.find(i => i.id === b2)?.parent_name, '交通')
+
+  // Editing and deleting bills.
+  await b.save({ id: b1, occurred_at: '2026-12-19 10:00:00', amount_cents: 1200, category_id: food, note: '全家' })
+  equal((await b.list({ category: '吃喝' })).items[0].amount_cents, 1200)
+  await b.delete(b1)
+  equal((await b.list({ category: '吃喝' })).items.length, 0)
+  await fails(b.save({ id: b1, occurred_at, amount_cents: 100, category_id: food }), '账单不存在')
+  stop()
+}
+
 // Exchange actual WebP bytes between two replicas, cancel a conflict, then choose each side.
 export async function exchange(config: Config) {
   const a = createLife(config)

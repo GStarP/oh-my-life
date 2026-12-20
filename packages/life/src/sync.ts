@@ -70,7 +70,8 @@ async function choose(api: Access, status: SyncStatus, options: SyncOptions) {
   if (status === 'local_changed') return 'upload'
   if (status === 'remote_changed') return 'download'
   const empty = await api.read(async db => !(await rows(db, `SELECT 1 FROM todos
-    UNION ALL SELECT 1 FROM records UNION ALL SELECT 1 FROM record_templates LIMIT 1`)).length)
+    UNION ALL SELECT 1 FROM records UNION ALL SELECT 1 FROM record_templates
+    UNION ALL SELECT 1 FROM bill_categories UNION ALL SELECT 1 FROM bills LIMIT 1`)).length)
   if (empty) return 'download'
   return await options.onConflict?.() ?? 'cancel'
 }

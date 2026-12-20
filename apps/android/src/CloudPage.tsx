@@ -158,7 +158,7 @@ export function CloudPage() {
       onOpenChange={e => { if (!switching && !e.open) setConfirm(null) }}>
       <Portal><Dialog.Backdrop /><Dialog.Positioner px="6"><Dialog.Content>
         <Dialog.Header><Dialog.Title>更换数据源？</Dialog.Title></Dialog.Header>
-        <Dialog.Body>将清除本机待办、记录、模板和图片，未上传的修改将永久丢失</Dialog.Body>
+        <Dialog.Body>将清除本机待办、记录、记账、模板、分类和图片，未上传的修改将永久丢失</Dialog.Body>
         <Dialog.Footer>
           <Button variant="ghost" disabled={switching} onClick={() => setConfirm(null)}>取消</Button>
           <Button colorPalette="red" disabled={switching} onClick={() => void confirmSwitch()}>确认更换</Button>

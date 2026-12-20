@@ -1,6 +1,6 @@
 ---
 name: oh-my-life
-description: 查询、分析或修改 Oh My Life 云端 SQLite 中的待办、生活记录和类型模板。仅处理数据库，不操作图片。
+description: 查询、分析或修改 Oh My Life 云端 SQLite 中的待办、生活记录、记账、类型模板与记账分类。仅处理数据库，不操作图片。
 ---
 
 ## 操作边界

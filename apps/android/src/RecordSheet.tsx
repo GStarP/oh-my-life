@@ -8,9 +8,9 @@ import { Check, Scroll, X } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { encodeImage, pickImages, releaseImages, type EditableImage } from './images'
 import { ImageStrip } from './RecordImages'
-import { SymbolIcon, useTemplates } from './Records'
+import { useTemplates } from './Records'
 import { life, noticeAtom, previewAtom, recordBusyAtom, recordPickerAtom, recordSheetAtom, removalAtom } from './state'
-import { FormLabel, FormRow, PickerText, PlainAction, PlainInput, TileButton } from './ui'
+import { FormLabel, FormRow, PickerText, PlainAction, PlainInput, SymbolIcon, TileButton } from './ui'
 
 type Sheet = NonNullable<ExtractAtomValue<typeof recordSheetAtom>>
 type Draft = { name: string, kind: Field['kind'], value: string, options: string[] }

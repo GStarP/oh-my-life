@@ -2,7 +2,7 @@ import type { Database, Replica } from 'sqlite-sync'
 import schema from '../schema.sql?raw'
 
 export const version = Number(schema.match(/PRAGMA user_version = (\d+);/)?.[1])
-export type Change = 'todos' | 'records' | 'records.templates' | 'database'
+export type Change = 'todos' | 'records' | 'records.templates' | 'bills' | 'bills.categories' | 'database'
 export type Access = ReturnType<typeof access>
 
 export async function rows<T>(db: Database, sql: string, params: unknown[] = []): Promise<T[]> {

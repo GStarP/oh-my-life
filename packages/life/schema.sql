@@ -44,5 +44,31 @@ CREATE TABLE record_images (
 ) STRICT;
 CREATE INDEX image_references ON record_images(sha256);
 
-PRAGMA user_version = 1;
+-- 记账分类（支出/收入各两级：parent_id 为 NULL 表示大类，非空表示子类）。
+CREATE TABLE bill_categories (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    direction  TEXT NOT NULL CHECK (direction IN ('expense', 'income')),
+    parent_id  INTEGER REFERENCES bill_categories(id),
+    name       TEXT NOT NULL CHECK (length(trim(name)) > 0),
+    icon       TEXT NOT NULL,
+    created_at TEXT NOT NULL
+) STRICT;
+CREATE UNIQUE INDEX bill_categories_top_name
+    ON bill_categories(direction, name) WHERE parent_id IS NULL;
+CREATE UNIQUE INDEX bill_categories_sub_name
+    ON bill_categories(parent_id, name) WHERE parent_id IS NOT NULL;
+CREATE INDEX bill_categories_parent ON bill_categories(parent_id, created_at, id);
+
+-- 账单按整数分保存金额，category_id 指向大类或子类，收支方向由分类推导。
+CREATE TABLE bills (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    occurred_at  TEXT NOT NULL,
+    amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+    category_id  INTEGER NOT NULL REFERENCES bill_categories(id),
+    note         TEXT NOT NULL DEFAULT ''
+) STRICT;
+CREATE INDEX bills_time ON bills(occurred_at DESC, id DESC);
+CREATE INDEX bills_by_category ON bills(category_id, occurred_at DESC, id DESC);
+
+PRAGMA user_version = 2;
 COMMIT;

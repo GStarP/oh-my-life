@@ -1,8 +1,8 @@
 import { getDefaultStore } from 'jotai'
 import { PendingImages } from 'life'
 import {
-  bumpImageRevision, bumpSyncEpoch, cloudAtom, cloudPageAtom, editorAtom, life, noticeAtom,
-  recordSheetAtom, report, setKeepAwake, setPendingImages, settingsAtom, syncModalAtom, syncStateAtom,
+  billCategoryEditorAtom, billSheetAtom, bumpImageRevision, bumpSyncEpoch, cloudAtom, cloudPageAtom, editorAtom, life,
+  noticeAtom, recordSheetAtom, report, setKeepAwake, setPendingImages, settingsAtom, syncModalAtom, syncStateAtom,
   type SyncChoice, type SyncProgress, type SyncStage,
 } from './state'
 
@@ -30,7 +30,8 @@ export async function runManualSync() {
     return
   }
   if (store.get(syncModalAtom) !== null) return
-  if (store.get(editorAtom) !== null || store.get(recordSheetAtom) !== null) {
+  if (store.get(editorAtom) !== null || store.get(recordSheetAtom) !== null
+    || store.get(billSheetAtom) !== null || store.get(billCategoryEditorAtom) !== null) {
     store.set(noticeAtom, '请先保存或取消当前编辑')
     return
   }
