@@ -275,7 +275,7 @@ export function BillSheet({ sheet }: { sheet: Sheet }) {
                     position="absolute" inset="0" opacity="0" cursor="pointer" aria-label="记账时间" />
                 </PickerText>
                 <Input value={note} onChange={e => setNote(e.target.value)} placeholder="添加备注…"
-                  variant="subtle" bg="transparent" borderWidth="0" h="10" px="0" flex="1" minW="0"
+                  variant="subtle" bg="transparent" borderWidth="0" h="10" px="0" pt="0.5" flex="1" minW="0"
                   textStyle="md" _focusVisible={{ outline: 'none', boxShadow: 'none' }} />
               </HStack>
 
