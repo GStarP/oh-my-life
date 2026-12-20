@@ -1,4 +1,3 @@
-import { Haptics, ImpactStyle } from '@capacitor/haptics'
 import {
   Box, Button, Dialog, Drawer, Flex, Grid, HStack, Icon, Input, Portal, Spinner, Text,
 } from '@chakra-ui/react'
@@ -9,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { BillCategoryEditorDrawer, CategoryGlyph, DirectionTabs, formatCents, useBillCategories } from './Bills'
 import {
   billBusyAtom, billCategoriesAtom, billCategoryEditorAtom, billConfirmAtom, billSheetAtom, billSubPickerAtom,
-  life, noticeAtom,
+  hapticTap, life, noticeAtom,
 } from './state'
 import { dayLabel, PickerText, SymbolIcon, tagPalette } from './ui'
 
@@ -75,10 +74,6 @@ function applyCalcKey(expr: string, key: string): string {
 function formatMinuteLabel(isoMinute: string, today: string) {
   const [d, t] = isoMinute.split('T')
   return `${dayLabel(d, today)} ${t}`
-}
-
-function tapHaptic() {
-  void Haptics.impact({ style: ImpactStyle.Light }).catch(() => {})
 }
 
 export function BillSheet({ sheet }: { sheet: Sheet }) {
@@ -199,6 +194,15 @@ export function BillSheet({ sheet }: { sheet: Sheet }) {
   }
 
   const pending = hasPendingOp(expr)
+  const pressKey = (key: string) => {
+    hapticTap()
+    setExpr(e => applyCalcKey(e, key))
+  }
+  const pressConfirm = () => {
+    hapticTap()
+    if (pending) setExpr(e => applyCalcKey(e, '='))
+    else void submit(false)
+  }
   const activePalette = selectedParent ? tagPalette(selectedParent.name) : 'gray'
 
   return <>
@@ -275,55 +279,55 @@ export function BillSheet({ sheet }: { sheet: Sheet }) {
                     position="absolute" inset="0" opacity="0" cursor="pointer" aria-label="记账时间" />
                 </PickerText>
                 <Input value={note} onChange={e => setNote(e.target.value)} placeholder="添加备注…"
-                  variant="subtle" bg="transparent" borderWidth="0" h="10" px="0" pt="0.5" flex="1" minW="0"
+                  variant="subtle" bg="transparent" borderWidth="0" h="10" px="0" flex="1" minW="0"
                   textStyle="md" _focusVisible={{ outline: 'none', boxShadow: 'none' }} />
               </HStack>
 
               <Grid flex="none" templateColumns="repeat(4, minmax(0, 1fr))" gap="2" pt="2.5">
                 {['7', '8', '9'].map(n => <Button key={n} variant="plain" bg="bg.subtle" color="fg" h="14"
                   borderRadius="l3" textStyle="md" fontWeight="medium" fontVariantNumeric="tabular-nums"
-                  _active={{ bg: 'bg.muted' }} onClick={() => { tapHaptic(); setExpr(e => applyCalcKey(e, n)) }}>{n}</Button>)}
+                  _active={{ bg: 'bg.muted' }} onClick={() => pressKey(n)}>{n}</Button>)}
                 <Button aria-label="退格" variant="plain" bg="bg.muted" color="fg" h="14" borderRadius="l3"
-                  _active={{ bg: 'bg.emphasized' }} onClick={() => { tapHaptic(); setExpr(e => applyCalcKey(e, 'backspace')) }}>
+                  _active={{ bg: 'bg.emphasized' }} onClick={() => pressKey('backspace')}>
                   <Icon as={Delete} boxSize="5" strokeWidth={1.75} />
                 </Button>
 
                 {['4', '5', '6'].map(n => <Button key={n} variant="plain" bg="bg.subtle" color="fg" h="14"
                   borderRadius="l3" textStyle="md" fontWeight="medium" fontVariantNumeric="tabular-nums"
-                  _active={{ bg: 'bg.muted' }} onClick={() => { tapHaptic(); setExpr(e => applyCalcKey(e, n)) }}>{n}</Button>)}
+                  _active={{ bg: 'bg.muted' }} onClick={() => pressKey(n)}>{n}</Button>)}
                 <Button aria-label="加" variant="plain" bg="bg.muted" color="fg" h="14" borderRadius="l3"
                   textStyle="lg" fontWeight="medium" _active={{ bg: 'bg.emphasized' }}
-                  onClick={() => { tapHaptic(); setExpr(e => applyCalcKey(e, '+')) }}>+</Button>
+                  onClick={() => pressKey('+')}>+</Button>
 
                 {['1', '2', '3'].map(n => <Button key={n} variant="plain" bg="bg.subtle" color="fg" h="14"
                   borderRadius="l3" textStyle="md" fontWeight="medium" fontVariantNumeric="tabular-nums"
-                  _active={{ bg: 'bg.muted' }} onClick={() => { tapHaptic(); setExpr(e => applyCalcKey(e, n)) }}>{n}</Button>)}
+                  _active={{ bg: 'bg.muted' }} onClick={() => pressKey(n)}>{n}</Button>)}
                 <Button aria-label="减" variant="plain" bg="bg.muted" color="fg" h="14" borderRadius="l3"
                   textStyle="lg" fontWeight="medium" _active={{ bg: 'bg.emphasized' }}
-                  onClick={() => { tapHaptic(); setExpr(e => applyCalcKey(e, '-')) }}>−</Button>
+                  onClick={() => pressKey('-')}>−</Button>
 
                 <Button variant="plain" bg="bg.subtle" color="fg" h="14" borderRadius="l3"
                   textStyle="lg" fontWeight="medium" _active={{ bg: 'bg.muted' }}
-                  onClick={() => { tapHaptic(); setExpr(e => applyCalcKey(e, '.')) }}>.</Button>
+                  onClick={() => pressKey('.')}>.</Button>
                 <Button variant="plain" bg="bg.subtle" color="fg" h="14" borderRadius="l3"
                   textStyle="md" fontWeight="medium" fontVariantNumeric="tabular-nums"
-                  _active={{ bg: 'bg.muted' }} onClick={() => { tapHaptic(); setExpr(e => applyCalcKey(e, '0')) }}>0</Button>
+                  _active={{ bg: 'bg.muted' }} onClick={() => pressKey('0')}>0</Button>
                 {!item ? <>
                   <Button variant="plain" bg="bg.muted" color="fg" h="14" borderRadius="l3"
                     textStyle="sm" fontWeight="semibold" disabled={busy} _active={{ bg: 'bg.emphasized' }}
-                    onClick={() => { tapHaptic(); void submit(true) }}>再记</Button>
+                    onClick={() => { hapticTap(); void submit(true) }}>再记</Button>
                   <Button variant="plain" bg="bg.inverted" color="fg.inverted" h="14" borderRadius="l3"
                     textStyle="sm" fontWeight="semibold" disabled={busy} _active={{ opacity: 0.85 }}
-                    onClick={() => { tapHaptic(); if (pending) setExpr(e => applyCalcKey(e, '=')); else void submit(false) }}>
+                    onClick={pressConfirm}>
                     {pending ? '=' : '完成'}
                   </Button>
                 </> : <>
                   <Button variant="plain" bg="bg.error" color="fg.error" h="14" borderRadius="l3"
                     textStyle="sm" fontWeight="semibold" disabled={busy} _active={{ opacity: 0.85 }}
-                    onClick={() => { tapHaptic(); setConfirm({ kind: 'bill', id: item.id }) }}>删除</Button>
+                    onClick={() => { hapticTap(); setConfirm({ kind: 'bill', id: item.id }) }}>删除</Button>
                   <Button variant="plain" bg="bg.inverted" color="fg.inverted" h="14" borderRadius="l3"
                     textStyle="sm" fontWeight="semibold" disabled={busy} _active={{ opacity: 0.85 }}
-                    onClick={() => { tapHaptic(); if (pending) setExpr(e => applyCalcKey(e, '=')); else void submit(false) }}>
+                    onClick={pressConfirm}>
                     {pending ? '=' : '保存'}
                   </Button>
                 </>}

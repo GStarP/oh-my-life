@@ -188,10 +188,15 @@ export async function applyCloud(next: CloudConfig, switchSource: boolean) {
 const appearance = registerPlugin<{
   apply(options: { dark: boolean }): Promise<void>
   keepAwake(options: { awake: boolean }): Promise<void>
+  hapticTap(): Promise<void>
 }>('Appearance')
 
 export async function setKeepAwake(awake: boolean) {
   await appearance.keepAwake({ awake }).catch(() => {})
+}
+
+export function hapticTap() {
+  void appearance.hapticTap().catch(() => {})
 }
 
 function theme(dark: boolean) {

@@ -1,5 +1,4 @@
 import { App as Android } from '@capacitor/app'
-import { Haptics, ImpactStyle } from '@capacitor/haptics'
 import { Badge, Box, Button, Center, Flex, HStack, Icon, Input, Spinner, Text } from '@chakra-ui/react'
 import {
   DndContext, DragOverlay, MouseSensor, TouchSensor, pointerWithin,
@@ -12,7 +11,7 @@ import { Check, ChevronDown, Text as TextIcon } from 'lucide-react'
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { SettingsButton, SyncButton } from './BarButtons'
 import { Editor } from './Editor'
-import { editorAtom, life, report, settingsAtom, tabAtom } from './state'
+import { editorAtom, hapticTap, life, report, settingsAtom, tabAtom } from './state'
 import { EmptyState, Page, ScrollArea, TopBar } from './ui'
 import { useListGesture } from './useListGesture'
 
@@ -150,7 +149,7 @@ export function Todos() {
       onDragStart={e => {
         blockClick()
         setActive(data.find(t => t.id === e.active.id))
-        void Haptics.impact({ style: ImpactStyle.Light }).catch(() => {})
+        hapticTap()
       }}
       onDragMove={e => {
         const next = target(e)
