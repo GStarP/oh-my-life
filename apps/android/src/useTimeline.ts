@@ -41,6 +41,7 @@ export function useTimeline<TItem extends TimelineCursor, TExtra = undefined>({
   const end = useRef<HTMLDivElement>(null)
   const itemRefs = useRef<Map<number, HTMLElement>>(new Map())
   const prevHead = useRef<{ id: number, offsetTop: number } | null>(null)
+  const prevFirstParam = useRef<PageParam | undefined>(undefined)
   const pendingAnchor = useRef<null | { kind: 'top' } | { kind: 'item', id: number }>(null)
   const anchorSeq = useRef(0)
   const lastConsumedSeq = useRef(0)
@@ -128,6 +129,7 @@ export function useTimeline<TItem extends TimelineCursor, TExtra = undefined>({
   }, [anchor, list.isPending, list.isError, items.length])
 
   const initialAnchorId = list.data?.pages.find(p => p.anchorId !== undefined)?.anchorId
+  const firstParam = list.data?.pageParams[0] as PageParam | undefined
 
   const syncVisibleDate = useCallback(() => {
     const container = scroll.current
@@ -153,6 +155,7 @@ export function useTimeline<TItem extends TimelineCursor, TExtra = undefined>({
       lastConsumedSeq.current = anchor.seq
       pendingAnchor.current = { kind: 'item', id: initialAnchorId }
     }
+    const prependedPage = firstParam !== prevFirstParam.current && firstParam?.kind === 'newer'
     if (pendingAnchor.current) {
       if (pendingAnchor.current.kind === 'top') {
         container.scrollTop = 0
@@ -166,7 +169,7 @@ export function useTimeline<TItem extends TimelineCursor, TExtra = undefined>({
           pendingAnchor.current = null
         }
       }
-    } else if (prevHead.current && items[0] && items[0].id !== prevHead.current.id) {
+    } else if (prevHead.current && items[0] && items[0].id !== prevHead.current.id && (prependedPage || scrollTop.current > 0)) {
       const oldEl = itemRefs.current.get(prevHead.current.id)
       if (oldEl) {
         const delta = oldEl.offsetTop - prevHead.current.offsetTop
@@ -180,8 +183,9 @@ export function useTimeline<TItem extends TimelineCursor, TExtra = undefined>({
     }
     const head = items[0]
     prevHead.current = head ? { id: head.id, offsetTop: itemRefs.current.get(head.id)?.offsetTop ?? 0 } : null
+    prevFirstParam.current = firstParam
     syncVisibleDate()
-  }, [visible, items, anchor, initialAnchorId, syncVisibleDate])
+  }, [visible, items, anchor, initialAnchorId, firstParam, syncVisibleDate])
 
   useEffect(() => {
     if (!active || !hasNextPage || isFetchingNextPage || isError || !end.current) return
