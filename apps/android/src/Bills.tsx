@@ -169,9 +169,10 @@ export function BillCategoryEditorDrawer({
                       color={active ? colored ? 'white' : 'fg.inverted' : 'fg.subtle'}
                       onClick={() => setIcon(ic)}>
                       <SymbolIcon name={ic} boxSize="5" />
-                      {isParentIcon && <Box as="span" position="absolute" top="1" right="1" px="1"
-                        borderRadius="l1" textStyle="xs" lineHeight="1.2" fontWeight="medium"
-                        bg={active ? 'bg.panel' : 'bg.badge'} color={active ? 'fg' : 'fg.badge'}>父</Box>}
+                      {isParentIcon && <Box as="span" aria-label="父类图标" position="absolute" top="1.5" right="1.5"
+                        boxSize="1.5" borderRadius="full"
+                        colorPalette={palette === 'gray' ? 'gray' : palette}
+                        bg={active ? 'white' : palette === 'gray' ? 'fg.muted' : 'colorPalette.500'} />}
                     </Button>
                   })}
                 </Grid>
@@ -254,8 +255,10 @@ export function BillCategories() {
               <Box position="relative">
                 <CategoryGlyph icon={parent.icon} palette={palette} boxSize="11" iconSize="5" radius="l3" />
                 {subCount > 0 && <Box position="absolute" bottom="-1" right="-1" minW="4.5" h="4.5" px="1"
-                  borderRadius="full" bg="bg.badge" color="fg.badge" textStyle="xs" lineHeight="1"
-                  display="flex" alignItems="center" justifyContent="center" fontVariantNumeric="tabular-nums">
+                  borderRadius="full" bg="bg.panel" color="fg.subtle"
+                  outlineWidth="1.5px" outlineStyle="solid" outlineColor="bg"
+                  textStyle="xs" lineHeight="1" display="flex" alignItems="center" justifyContent="center"
+                  fontVariantNumeric="tabular-nums">
                   {subCount}
                 </Box>}
               </Box>

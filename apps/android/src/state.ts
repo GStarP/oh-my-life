@@ -91,6 +91,16 @@ export async function setPendingImages(pending: boolean) {
   else await Preferences.remove({ key: 'sync_pending_images' })
 }
 
+export function needsAppUpdate(message: string) {
+  if (message.includes('请升级应用')) return true
+  const m = /Remote schema version (\d+), expected (\d+)/.exec(message)
+  return Boolean(m && Number(m[1]) > Number(m[2]))
+}
+
+export function needsDbDownload(message: string) {
+  return message.includes('请点击右上角同步最新数据')
+}
+
 function knownStatus(state: SyncState): SyncStatus | undefined {
   if (state.kind === 'ready') return state.status
   if (state.kind === 'checking' || state.kind === 'error') return state.previous
@@ -129,11 +139,10 @@ export async function refreshSyncStatus(options?: { manual?: boolean }) {
     if (myMutation !== mutationGen) return
     const message = error instanceof Error ? error.message : String(error)
     store.set(syncStateAtom, { kind: 'error', message, previous })
-    const remoteHigher = /Remote schema version (\d+), expected (\d+)/.exec(message)
-    if (message.includes('请升级应用') || (remoteHigher && Number(remoteHigher[1]) > Number(remoteHigher[2]))) {
+    if (needsAppUpdate(message)) {
       if (options?.manual) report('请升级应用')
       else store.set(noticeAtom, '请升级应用')
-    } else if (message.includes('请点击右上角同步最新数据')) {
+    } else if (needsDbDownload(message)) {
       if (options?.manual) report(message)
     } else if (options?.manual) report('无法检查云端状态：' + message)
     else store.set(noticeAtom, '无法检查云端状态')

@@ -1,7 +1,7 @@
 import { Box, Button, Icon, IconButton, Text } from '@chakra-ui/react'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { RefreshCw, Settings } from 'lucide-react'
-import { pendingImagesAtom, settingsAtom, syncModalAtom, syncStateAtom } from './state'
+import { needsAppUpdate, needsDbDownload, pendingImagesAtom, settingsAtom, syncModalAtom, syncStateAtom } from './state'
 import { runManualSync } from './sync'
 import { updateStateAtom } from './update'
 
@@ -18,16 +18,6 @@ export function SettingsButton() {
 }
 
 const labels = { synced: '已同步', local_changed: '待上传', remote_changed: '待下载', conflict: '有冲突' }
-
-export function needsAppUpdate(message: string) {
-  if (message.includes('请升级应用')) return true
-  const m = /Remote schema version (\d+), expected (\d+)/.exec(message)
-  return Boolean(m && Number(m[1]) > Number(m[2]))
-}
-
-export function needsDbDownload(message: string) {
-  return message.includes('请点击右上角同步最新数据')
-}
 
 export function SyncButton() {
   const state = useAtomValue(syncStateAtom)

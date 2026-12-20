@@ -239,7 +239,8 @@ export function BillSheet({ sheet }: { sheet: Sheet }) {
                           <CategoryGlyph icon={parent.icon} palette={palette} muted={!isSelected}
                             boxSize="11" iconSize="5" radius="l3" />
                           {subs.length > 0 && <Box position="absolute" bottom="-1" right="-1" minW="4.5" h="4.5" px="1"
-                            borderRadius="full" bg="bg.badge" color={isSelected && selectedSub ? 'fg' : 'fg.badge'}
+                            borderRadius="full" bg="bg.panel" color={isSelected && selectedSub ? 'fg' : 'fg.subtle'}
+                            outlineWidth="1.5px" outlineStyle="solid" outlineColor="bg.sheet"
                             textStyle="xs" lineHeight="1" display="flex" alignItems="center" justifyContent="center"
                             fontVariantNumeric="tabular-nums">
                             {isSelected && selectedSub ? <SymbolIcon name={selectedSub.icon} boxSize="2.5" /> : subs.length}
@@ -260,16 +261,16 @@ export function BillSheet({ sheet }: { sheet: Sheet }) {
                   </Grid>}
               </Box>
 
-              <HStack layerStyle="formGroup" px="3" py="1.5" gap="2" flex="none">
+              <HStack px="0.5" py="1" gap="2.5" flex="none">
                 <PickerText display="inline-flex" alignItems="center" gap="1" flexShrink="0"
-                  px="2.5" py="1.5" borderRadius="l1" bg="bg.muted" textStyle="xs" color="fg.secondary">
+                  px="2.5" py="1.5" borderRadius="l2" bg="bg.muted" textStyle="xs" color="fg.secondary">
                   <Icon as={Calendar} boxSize="3.5" />
                   <Text as="span">{time ? formatMinuteLabel(time, today) : '选择时间'}</Text>
                   <Input type="datetime-local" value={time} onChange={e => setTime(e.target.value)}
                     position="absolute" inset="0" opacity="0" cursor="pointer" aria-label="记账时间" />
                 </PickerText>
                 <Input value={note} onChange={e => setNote(e.target.value)} placeholder="添加备注…"
-                  variant="subtle" bg="transparent" borderWidth="0" h="9" px="1" flex="1" minW="0"
+                  variant="subtle" bg="transparent" borderWidth="0" h="9" px="0" flex="1" minW="0"
                   textStyle="sm" _focusVisible={{ outline: 'none', boxShadow: 'none' }} />
               </HStack>
 
