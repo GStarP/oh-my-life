@@ -118,8 +118,8 @@ const Item = memo(function Item({ item, now, side, expanded, onToggleExpand, onC
       top={side === 'before' ? '-1px' : undefined} bottom={side === 'after' ? '-1px' : undefined} />}
     <Flex ref={drag.setNodeRef} minH="14" align="stretch" borderRadius="l3"
       opacity={drag.isDragging ? 0 : 1}>
-      <Center as="button" w="11" flex="none" borderRadius="l3" role="checkbox"
-        aria-label={item.title} aria-checked={done} _active={{ bg: 'bg.muted' }}
+      <Center as="button" w="11" flex="none" role="checkbox"
+        aria-label={item.title} aria-checked={done}
         onClick={() => {
           if (!done) onCollapse(item.id)
           void life.todos.update(item.id, { completed: !done }).catch(report)
@@ -127,12 +127,12 @@ const Item = memo(function Item({ item, now, side, expanded, onToggleExpand, onC
         <TodoCheck done={done} completedSubtasks={doneSubs} totalSubtasks={totalSubs} />
       </Center>
       <HStack as="button" {...drag.listeners} flex="1" minW="0" gap="1.5" textAlign="start"
-        borderRadius="l3" py="3" pe={totalSubs > 0 ? '1' : '3.5'} _active={{ bg: 'bg.muted' }}
+        py="3" pe={totalSubs > 0 ? '1' : '3.5'}
         onClick={() => edit(item.id)}>
         <Contents item={item} now={now} />
       </HStack>
       {totalSubs > 0 && <Center as="button" w="12" flex="none" alignSelf="stretch"
-        borderRadius="l3" color="fg.muted" _active={{ bg: 'bg.muted', color: 'fg' }}
+        color="fg.muted"
         aria-label={expanded ? `收起${item.title}的子待办` : `展开${item.title}的子待办`}
         aria-expanded={expanded} onClick={() => onToggleExpand(item.id)}>
         <Icon as={ChevronDown} boxSize="4.5" strokeWidth={1.9} opacity={expanded ? 1 : 0.8}
@@ -142,9 +142,8 @@ const Item = memo(function Item({ item, now, side, expanded, onToggleExpand, onC
     </Flex>
     {totalSubs > 0 && expanded && !drag.isDragging && <Box as="ul" ps="4" pe="3" pb="1.5">
       {item.subtasks.map(sub => <Box as="li" key={sub.id} listStyleType="none">
-        <HStack as="button" w="full" minH="11" gap="0" pe="2" py="2" borderRadius="l3"
+        <HStack as="button" w="full" minH="11" gap="0" pe="2" py="2"
           textAlign="start" role="checkbox" aria-label={sub.title} aria-checked={sub.completed}
-          _active={{ bg: 'bg.muted' }}
           onClick={() => void life.todos.toggleSubtask(sub.id, !sub.completed).catch(report)}>
           <Center w="9" flex="none">
             <Center boxSize="4.5" borderWidth="1.5px" borderRadius="full"

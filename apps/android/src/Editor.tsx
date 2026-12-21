@@ -1,4 +1,4 @@
-import { Box, Button, Center, chakra, Dialog, Drawer, HStack, Icon, IconButton, Input, Portal, Stack, Text, Textarea } from '@chakra-ui/react'
+import { Box, Button, Center, chakra, Dialog, Drawer, HStack, Icon, IconButton, Input, Portal, Stack, Textarea } from '@chakra-ui/react'
 import { useAtom } from 'jotai'
 import type { Todo } from 'life'
 import { Check, Plus, X } from 'lucide-react'
@@ -110,7 +110,6 @@ export function Editor({ item, close }: { item: Todo, close: () => void }) {
                 </FormRow>
               </Box>
               <Box layerStyle="formGroup">
-                <Text px="3.5" pt="1.5" pb="1" textStyle="sm" color="fg.subtle">子待办</Text>
                 {subtasks.map(sub => <HStack key={sub.key} minH="11" ps="1.5" pe="2" gap="1" align="center">
                   <Center as="button" boxSize="9" flex="none" borderRadius="l2"
                     role="checkbox" aria-label={sub.title || '子待办'} aria-checked={sub.completed}
@@ -139,7 +138,7 @@ export function Editor({ item, close }: { item: Todo, close: () => void }) {
                     <Icon as={Plus} boxSize="4" strokeWidth={1.9} />
                   </Center>
                   <Input ref={addRef} variant="subtle" bg="transparent" borderWidth="0" px="0" h="10"
-                    flex="1" minW="0" textStyle="sm" color="fg" placeholder="添加" aria-label="添加子待办"
+                    flex="1" minW="0" textStyle="sm" color="fg" placeholder="添加子待办" aria-label="添加子待办"
                     enterKeyHint="done" _focusVisible={{ outline: 'none', boxShadow: 'none' }}
                     value={newSub} onChange={e => setNewSub(e.target.value)}
                     onKeyDown={e => {
