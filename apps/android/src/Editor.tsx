@@ -1,10 +1,12 @@
-import { Box, Button, chakra, Dialog, Drawer, HStack, Icon, IconButton, Input, Portal, Stack, Textarea } from '@chakra-ui/react'
+import { Box, Button, Center, chakra, Dialog, Drawer, HStack, Icon, IconButton, Input, Portal, Stack, Text, Textarea } from '@chakra-ui/react'
 import { useAtom } from 'jotai'
 import type { Todo } from 'life'
-import { X } from 'lucide-react'
-import { useState } from 'react'
+import { Check, Plus, X } from 'lucide-react'
+import { useRef, useState } from 'react'
 import { confirmAtom, life, report } from './state'
 import { FormLabel, FormRow, PickerText, PlainAction, PlainInput } from './ui'
+
+type SubDraft = { key: number, id?: number, title: string, completed: boolean }
 
 export function Editor({ item, close }: { item: Todo, close: () => void }) {
   const [confirm, setConfirm] = useAtom(confirmAtom)
@@ -14,7 +16,21 @@ export function Editor({ item, close }: { item: Todo, close: () => void }) {
   const [initialDate, initialTime = ''] = item.due_at?.split(' ') ?? ['', '']
   const [date, setDate] = useState(initialDate)
   const [time, setTime] = useState(initialTime)
+  const [subtasks, setSubtasks] = useState<SubDraft[]>(() =>
+    item.subtasks.map(s => ({ key: s.id, id: s.id, title: s.title, completed: s.completed })),
+  )
+  const [newSub, setNewSub] = useState('')
+  const nextKey = useRef(-1)
+  const addRef = useRef<HTMLInputElement>(null)
   const [saving, setSaving] = useState(false)
+
+  function commitNewSub() {
+    const text = newSub.trim()
+    if (!text) return
+    setSubtasks(all => [...all, { key: nextKey.current--, title: text, completed: false }])
+    setNewSub('')
+    requestAnimationFrame(() => addRef.current?.focus())
+  }
 
   function dismiss() {
     if (saving) return
@@ -30,11 +46,16 @@ export function Editor({ item, close }: { item: Todo, close: () => void }) {
       const parsed = Number(importance)
       const nextImportance = importance.trim() && Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : 0
       const nextDue = date ? [date, time].join(' ').trim() : null
+      const pending = newSub.trim()
+      const nextSubtasks = pending
+        ? [...subtasks, { key: nextKey.current--, title: pending, completed: false }]
+        : subtasks
       await life.todos.update(item.id, {
         title: nextTitle,
         notes,
         importance: nextImportance,
         due_at: nextDue,
+        subtasks: nextSubtasks.map(({ id, title: subTitle, completed }) => ({ id, title: subTitle, completed })),
       })
       close()
     } catch (error) { report(error) }
@@ -87,6 +108,48 @@ export function Editor({ item, close }: { item: Todo, close: () => void }) {
                   {date && <IconButton aria-label="清除截止时间" variant="ghost" size="2xs" color="fg.muted"
                     onClick={() => { setDate(''); setTime('') }}><Icon as={X} boxSize="4" /></IconButton>}
                 </FormRow>
+              </Box>
+              <Box layerStyle="formGroup">
+                <Text px="3.5" pt="1.5" pb="1" textStyle="sm" color="fg.subtle">子待办</Text>
+                {subtasks.map(sub => <HStack key={sub.key} minH="11" ps="1.5" pe="2" gap="1" align="center">
+                  <Center as="button" boxSize="9" flex="none" borderRadius="l2"
+                    role="checkbox" aria-label={sub.title || '子待办'} aria-checked={sub.completed}
+                    _active={{ bg: 'bg.muted' }}
+                    onClick={() => setSubtasks(all => all.map(s => s.key === sub.key ? { ...s, completed: !s.completed } : s))}>
+                    <Center boxSize="4.5" borderWidth="1.5px" borderRadius="full"
+                      borderColor={sub.completed ? 'bg.inverted' : 'border.control'}
+                      bg={sub.completed ? 'bg.inverted' : 'transparent'} color="bg.panel">
+                      {sub.completed && <Icon as={Check} boxSize="2.5" strokeWidth={3} />}
+                    </Center>
+                  </Center>
+                  <PlainInput aria-label="子待办标题" flex="1" minW="0" textStyle="sm"
+                    color={sub.completed ? 'fg.muted' : 'fg'}
+                    textDecoration={sub.completed ? 'line-through' : undefined}
+                    value={sub.title}
+                    onChange={e => setSubtasks(all => all.map(s => s.key === sub.key ? { ...s, title: e.target.value } : s))}
+                    enterKeyHint="done"
+                    onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur() }} />
+                  <IconButton aria-label="删除子待办" variant="ghost" size="xs" color="fg.muted"
+                    onClick={() => setSubtasks(all => all.filter(s => s.key !== sub.key))}>
+                    <Icon as={X} boxSize="4" />
+                  </IconButton>
+                </HStack>)}
+                <HStack minH="11" ps="1.5" pe="3.5" gap="1" align="center">
+                  <Center boxSize="9" flex="none" color="fg.muted">
+                    <Icon as={Plus} boxSize="4" strokeWidth={1.9} />
+                  </Center>
+                  <Input ref={addRef} variant="subtle" bg="transparent" borderWidth="0" px="0" h="10"
+                    flex="1" minW="0" textStyle="sm" color="fg" placeholder="添加" aria-label="添加子待办"
+                    enterKeyHint="done" _focusVisible={{ outline: 'none', boxShadow: 'none' }}
+                    value={newSub} onChange={e => setNewSub(e.target.value)}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') {
+                        if (e.nativeEvent.isComposing) { e.preventDefault(); return }
+                        e.preventDefault()
+                        commitNewSub()
+                      }
+                    }} />
+                </HStack>
               </Box>
               <Button w="full" variant="subtle" colorPalette="red" disabled={saving} onClick={() => setConfirm(true)}>
                 删除待办

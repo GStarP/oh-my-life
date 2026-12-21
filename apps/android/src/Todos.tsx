@@ -1,5 +1,5 @@
 import { App as Android } from '@capacitor/app'
-import { Badge, Box, Button, Center, Flex, HStack, Icon, Input, Spinner, Text } from '@chakra-ui/react'
+import { Badge, Box, Button, Center, chakra, Flex, HStack, Icon, Input, Spinner, Text } from '@chakra-ui/react'
 import {
   DndContext, DragOverlay, MouseSensor, TouchSensor, pointerWithin,
   useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragMoveEvent,
@@ -8,7 +8,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { deadline, type Todo } from 'life'
 import { Check, ChevronDown, Text as TextIcon } from 'lucide-react'
-import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { SettingsButton, SyncButton } from './BarButtons'
 import { Editor } from './Editor'
 import { editorAtom, hapticTap, life, report, settingsAtom, tabAtom } from './state'
@@ -17,12 +17,38 @@ import { useListGesture } from './useListGesture'
 
 type Drop = { id: number, side: 'before' | 'after' }
 const activationConstraint = { delay: 200, tolerance: 7 }
+const ringRadius = 8.2
+const ringCircumference = 2 * Math.PI * ringRadius
 
 const dueStyle: Record<string, { bg: string, color: string, px?: string }> = {
   urgent: { bg: 'bg.error', color: 'fg.error' },
   soon: { bg: 'bg.warning', color: 'fg.warning' },
   expired: { bg: 'bg.muted', color: 'fg.muted' },
   later: { bg: 'transparent', color: 'fg.muted', px: '0' },
+}
+
+function TodoCheck({ done, completedSubtasks, totalSubtasks }: {
+  done: boolean
+  completedSubtasks: number
+  totalSubtasks: number
+}) {
+  if (done) {
+    return <Center boxSize="5" borderWidth="1.5px" borderRadius="full"
+      borderColor="bg.inverted" bg="bg.inverted" color="bg.panel">
+      <Icon as={Check} boxSize="3" strokeWidth={3} />
+    </Center>
+  }
+  if (totalSubtasks === 0 || completedSubtasks === 0) {
+    return <Center boxSize="5" borderWidth="1.5px" borderRadius="full" borderColor="border.control" />
+  }
+  const dash = ringCircumference * (completedSubtasks / totalSubtasks)
+  return <chakra.svg boxSize="5" viewBox="0 0 20 20" aria-hidden="true">
+    <circle cx="10" cy="10" r={ringRadius} fill="none" stroke="var(--chakra-colors-border-control)"
+      strokeOpacity="0.35" strokeWidth="1.5" />
+    <circle cx="10" cy="10" r={ringRadius} fill="none" stroke="var(--chakra-colors-fg)" strokeWidth="2.3"
+      strokeLinecap={completedSubtasks === totalSubtasks ? 'butt' : 'round'}
+      strokeDasharray={`${dash.toFixed(2)} ${ringCircumference.toFixed(2)}`} transform="rotate(-90 10 10)" />
+  </chakra.svg>
 }
 
 function QuickAdd({ dragging }: { dragging: boolean }) {
@@ -73,29 +99,66 @@ const Contents = memo(function Contents({ item, now }: { item: Todo, now: Date }
   </>
 })
 
-const Item = memo(function Item({ item, now, side }: { item: Todo, now: Date, side?: Drop['side'] }) {
+const Item = memo(function Item({ item, now, side, expanded, onToggleExpand, onCollapse }: {
+  item: Todo
+  now: Date
+  side?: Drop['side']
+  expanded: boolean
+  onToggleExpand: (id: number) => void
+  onCollapse: (id: number) => void
+}) {
   const edit = useSetAtom(editorAtom)
   const done = item.completed_at !== null
+  const totalSubs = item.subtasks.length
+  const doneSubs = item.subtasks.filter(s => s.completed).length
   const drag = useDraggable({ id: item.id, disabled: done })
   const drop = useDroppable({ id: item.id, disabled: done })
   return <Box as="li" ref={drop.setNodeRef} listStyleType="none" position="relative">
     {side && <Box position="absolute" insetInline="2.5" h="0.5" borderRadius="full" bg="fg" zIndex="1"
       top={side === 'before' ? '-1px' : undefined} bottom={side === 'after' ? '-1px' : undefined} />}
     <Flex ref={drag.setNodeRef} minH="14" align="stretch" borderRadius="l3"
-      opacity={drag.isDragging ? 0 : 1} css={{ '&:has(button:active)': { bg: 'bg.muted' } }}>
-      <Center as="button" w="11" flex="none" role="checkbox" aria-label={item.title} aria-checked={done}
-        onClick={() => void life.todos.update(item.id, { completed: !done }).catch(report)}>
-        <Center boxSize="5" borderWidth="1.5px" borderRadius="full"
-          borderColor={done ? 'bg.inverted' : 'border.control'}
-          bg={done ? 'bg.inverted' : 'transparent'} color="bg.panel">
-          {done && <Icon as={Check} boxSize="3" strokeWidth={3} />}
-        </Center>
+      opacity={drag.isDragging ? 0 : 1}>
+      <Center as="button" w="11" flex="none" borderRadius="l3" role="checkbox"
+        aria-label={item.title} aria-checked={done} _active={{ bg: 'bg.muted' }}
+        onClick={() => {
+          if (!done) onCollapse(item.id)
+          void life.todos.update(item.id, { completed: !done }).catch(report)
+        }}>
+        <TodoCheck done={done} completedSubtasks={doneSubs} totalSubtasks={totalSubs} />
       </Center>
       <HStack as="button" {...drag.listeners} flex="1" minW="0" gap="1.5" textAlign="start"
-        py="3" pe="3.5" onClick={() => edit(item.id)}>
+        borderRadius="l3" py="3" pe={totalSubs > 0 ? '1' : '3.5'} _active={{ bg: 'bg.muted' }}
+        onClick={() => edit(item.id)}>
         <Contents item={item} now={now} />
       </HStack>
+      {totalSubs > 0 && <Center as="button" w="12" flex="none" alignSelf="stretch"
+        borderRadius="l3" color="fg.muted" _active={{ bg: 'bg.muted', color: 'fg' }}
+        aria-label={expanded ? `收起${item.title}的子待办` : `展开${item.title}的子待办`}
+        aria-expanded={expanded} onClick={() => onToggleExpand(item.id)}>
+        <Icon as={ChevronDown} boxSize="4.5" strokeWidth={1.9} opacity={expanded ? 1 : 0.8}
+          color={expanded ? 'fg.subtle' : 'fg.muted'}
+          transform={expanded ? 'rotate(180deg)' : undefined} transition="transform 0.18s ease" />
+      </Center>}
     </Flex>
+    {totalSubs > 0 && expanded && !drag.isDragging && <Box as="ul" ps="4" pe="3" pb="1.5">
+      {item.subtasks.map(sub => <Box as="li" key={sub.id} listStyleType="none">
+        <HStack as="button" w="full" minH="11" gap="0" pe="2" py="2" borderRadius="l3"
+          textAlign="start" role="checkbox" aria-label={sub.title} aria-checked={sub.completed}
+          _active={{ bg: 'bg.muted' }}
+          onClick={() => void life.todos.toggleSubtask(sub.id, !sub.completed).catch(report)}>
+          <Center w="9" flex="none">
+            <Center boxSize="4.5" borderWidth="1.5px" borderRadius="full"
+              borderColor={sub.completed ? 'bg.inverted' : 'border.control'}
+              bg={sub.completed ? 'bg.inverted' : 'transparent'} color="bg.panel">
+              {sub.completed && <Icon as={Check} boxSize="2.5" strokeWidth={3} />}
+            </Center>
+          </Center>
+          <Text as="span" textStyle="sm" minW="0" overflowWrap="anywhere"
+            color={sub.completed ? 'fg.muted' : 'fg'}
+            textDecoration={sub.completed ? 'line-through' : undefined}>{sub.title}</Text>
+        </HStack>
+      </Box>)}
+    </Box>}
   </Box>
 })
 
@@ -112,6 +175,7 @@ export function Todos() {
   const { data = [], error, isPending, refetch } = useQuery({ queryKey: ['todos'], queryFn: life.todos.list })
   const [editor, edit] = useAtom(editorAtom)
   const [folded, fold] = useState(new Set<number | string>(['done']))
+  const [expanded, setExpanded] = useState(() => new Set<number>())
   const [now, setNow] = useState(new Date())
   const [active, setActive] = useState<Todo>()
   const [drop, setDrop] = useState<Drop>()
@@ -122,6 +186,25 @@ export function Todos() {
   useLayoutEffect(() => {
     if (visible && scroll.current) scroll.current.scrollTop = scrollTop.current
   }, [visible])
+
+  const toggleExpand = useCallback((id: number) => {
+    setExpanded(prev => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }, [])
+
+  const collapse = useCallback((id: number) => {
+    setExpanded(prev => {
+      if (!prev.has(id)) return prev
+      const next = new Set(prev)
+      next.delete(id)
+      return next
+    })
+  }, [])
+
   const selected = data.find(t => t.id === editor)
   const groups = new Map<number | 'done', Todo[]>()
   for (const item of data) {
@@ -148,7 +231,9 @@ export function Todos() {
     <DndContext sensors={sensors} collisionDetection={pointerWithin}
       onDragStart={e => {
         blockClick()
-        setActive(data.find(t => t.id === e.active.id))
+        const id = Number(e.active.id)
+        collapse(id)
+        setActive(data.find(t => t.id === id))
         hapticTap()
       }}
       onDragMove={e => {
@@ -180,14 +265,18 @@ export function Todos() {
                   transform={closed ? 'rotate(-90deg)' : undefined} />
               </HStack>
               {!closed && <Box as="ul" layerStyle="card">{items.map(item =>
-                <Item key={item.id} item={item} now={now} side={drop?.id === item.id ? drop.side : undefined} />
+                <Item key={item.id} item={item} now={now} side={drop?.id === item.id ? drop.side : undefined}
+                  expanded={expanded.has(item.id)} onToggleExpand={toggleExpand} onCollapse={collapse} />
               )}</Box>}
             </Box>
           })}
         </ScrollArea>}
       <DragOverlay dropAnimation={null} style={{ willChange: 'transform' }}>
         {active && <Flex minH="14" align="stretch" borderRadius="l3" bg="bg.panel" boxShadow="lg">
-          <Center w="11" flex="none"><Box boxSize="5" borderWidth="1.5px" borderRadius="full" borderColor="border.control" /></Center>
+          <Center w="11" flex="none">
+            <TodoCheck done={false} completedSubtasks={active.subtasks.filter(s => s.completed).length}
+              totalSubtasks={active.subtasks.length} />
+          </Center>
           <HStack flex="1" minW="0" gap="1.5" py="3" pe="3.5"><Contents item={active} now={now} /></HStack>
         </Flex>}
       </DragOverlay>

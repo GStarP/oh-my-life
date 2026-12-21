@@ -19,7 +19,7 @@ const life = createLife({
 
 | 入口 | 操作 | 职责 |
 | --- | --- | --- |
-| `life.todos` | `list()`、`create(input)`、`update(id, changes)`、`delete(id)`、`move(id, target)` | 计算截止状态、分组排序和移动结果。客户端将拖动手势转换为目标位置 |
+| `life.todos` | `list()`、`create(input)`、`update(id, changes)`、`toggleSubtask(id, completed)`、`delete(id)`、`move(id, target)` | 计算截止状态、分组排序、移动结果与子待办维护。客户端将拖动手势转换为目标位置 |
 | `life.records` | `list({ type, cursor, direction, month, limit })`、`months({ type })`、`save(record)`、`delete(id)` | 双向分页、按月定位与月度计数、模板匹配、属性校验和[图片引用](#图片引用) |
 | `life.records.templates` | `list()`、`save(template)`、`delete(type)` | 校验类型和预置属性，按[类型模板规则](产品.md#类型模板)保存 |
 | `life.records.images` | `get(sha256)` | 读取原图。客户端负责选图、解码和压缩，随记录提交处理后的图片 |
@@ -46,11 +46,12 @@ subscribe(listener: (change: Change) => void): () => void
 - 本地业务操作成功提交后，按待办、记录或模板发送一次对应通知。图片引用随记录提交，只发 `records`。批量重排也只发一次。取消、回滚或未发生修改时不通知。
 - 新工作库切换成功且可读取时发一次 `database`，无需等待图片下载。检查、上传和单独处理图片均不触发该通知。
 
-## 六张表
+## 七张表
 
 | 表 | 一行表示 | 关键约定 |
 | --- | --- | --- |
 | `todos` | 一条待办 | 完成时写入 `completed_at`，取消时置为 NULL。保留重要度和排序值 |
+| `todo_subtasks` | 一条单层子待办 | 外键关联 `todos` 并级联删除，`completed`（`0`/`1`）独立于父待办，按 `position` 升序排列 |
 | `records` | 一次生活事件 | `type` 用于分类和筛选，空字符串表示未分类。`name` 是可自由填写的记录名称 |
 | `record_templates` | 一种类型的录入模板 | 类型原文唯一，区分大小写。记录独立于模板，删除模板不影响历史记录 |
 | `record_images` | 一张图片在某条记录中的位置 | 按记录和位置唯一，同一文件可以被多条记录引用 |
@@ -72,6 +73,7 @@ SQLite 约束列类型、必填项、主外键、JSON 外层结构和作为文�
 - 未完成项按 `importance DESC, sort_order ASC, created_at ASC, id ASC` 排列。拖动时在一个事务内按结果重排受影响组，排序值从 0 开始。
 - 已完成项按 `completed_at DESC, id DESC` 排列。切换完成状态只更新 `completed_at`，交互见[待办](产品.md#待办)。
 - 标题和重要度按[待办编辑规则](产品.md#列表与编辑)校验。截止字段 `due_at` 只接受 NULL、`YYYY-MM-DD` 或 `YYYY-MM-DD HH:MM`。按[截止提示](产品.md#截止提示)处理零点和清空操作，不能把仅日期当作当天零点。
+- 子待办随 `todos.list()` 一并按 `position ASC, id ASC` 返回。`todos.update()` 传入 `subtasks` 时在同一事务内按最终顺序增量更新，去首尾空白并忽略空标题；`todos.toggleSubtask()` 仅更新单条子待办 `completed`，不修改父待办状态。删除父待办通过外键自动级联删除子待办。
 
 ### 记录与模板
 

@@ -14,6 +14,15 @@ CREATE TABLE todos (
     completed_at TEXT
 ) STRICT;
 
+CREATE TABLE todo_subtasks (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    todo_id   INTEGER NOT NULL REFERENCES todos(id) ON DELETE CASCADE,
+    title     TEXT NOT NULL CHECK (length(trim(title)) > 0),
+    completed INTEGER NOT NULL DEFAULT 0 CHECK (completed IN (0, 1)),
+    position  INTEGER NOT NULL
+) STRICT;
+CREATE INDEX todo_subtasks_parent ON todo_subtasks(todo_id, position, id);
+
 -- 记录独立保存类型和值。增删模板不改写记录。
 CREATE TABLE records (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -70,5 +79,5 @@ CREATE TABLE bills (
 CREATE INDEX bills_time ON bills(occurred_at DESC, id DESC);
 CREATE INDEX bills_by_category ON bills(category_id, occurred_at DESC, id DESC);
 
-PRAGMA user_version = 2;
+PRAGMA user_version = 3;
 COMMIT;

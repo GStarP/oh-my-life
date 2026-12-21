@@ -49,6 +49,29 @@ export async function local() {
   equal((await t.list())[2].deadline, null)
   await t.update(a, { completed: false })
   equal((await t.list())[1].due_at, '2028-02-29')
+  // Subtasks: independent completion state, stable IDs, empty-title filtering, and cascade delete.
+  await t.update(a, { subtasks: [{ title: ' 子一 ', completed: false }, { title: '   ', completed: true }, { title: '子二', completed: true }] })
+  const withSubs = (await t.list()).find(v => v.id === a)!
+  equal(withSubs.subtasks.map(s => [s.title, s.completed, s.position]), [['子一', false, 0], ['子二', true, 1]])
+  const [s1, s2] = withSubs.subtasks
+  const beforeNoop = events.length
+  await t.update(a, { subtasks: [{ id: s1.id, title: '子一', completed: false }, { id: s2.id, title: '子二', completed: true }] })
+  equal(events.length, beforeNoop)
+  await t.toggleSubtask(s1.id, true)
+  const allSubsDone = (await t.list()).find(v => v.id === a)!
+  equal(allSubsDone.completed_at, null)
+  equal(allSubsDone.subtasks.map(s => s.completed), [true, true])
+  await t.update(a, { subtasks: [{ id: s2.id, title: '子二改', completed: false }, { title: '子三', completed: false }] })
+  const editedSubs = (await t.list()).find(v => v.id === a)!
+  equal(editedSubs.subtasks.map(s => [s.id === s2.id, s.title, s.completed, s.position]),
+    [[true, '子二改', false, 0], [false, '子三', false, 1]])
+  await t.update(a, { completed: true })
+  const parentDone = (await t.list()).find(v => v.id === a)!
+  equal(parentDone.completed_at !== null, true)
+  equal(parentDone.subtasks.map(s => s.completed), [false, false])
+  await t.update(a, { completed: false })
+  await fails(t.toggleSubtask(999999, true), '子待办不存在')
+  await t.update(b, { subtasks: [{ title: '随父删除', completed: false }] })
   stop()
   const count = events.length
   await t.delete(b)
@@ -59,7 +82,9 @@ export async function local() {
 // Reopening must not run the initialization SQL again.
 export async function reopen(config: Config) {
   const life = createLife({ local_dir: 'offline', bucket: null })
-  equal((await life.todos.list()).map(t => t.title), ['C','A'])
+  const items = await life.todos.list()
+  equal(items.map(t => t.title), ['C','A'])
+  equal(items[1].subtasks.map(s => [s.title, s.completed]), [['子二改', false], ['子三', false]])
 }
 
 const occurred_at = '2026-12-15 12:00:00'

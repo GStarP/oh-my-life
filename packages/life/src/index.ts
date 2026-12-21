@@ -11,7 +11,7 @@ export type { ExternalStore } from 'sqlite-sync'
 export { icons, editFields, type Icon, type Field, type Template, type Attributes } from './templates'
 export type { Bill, BillCategory, BillCategoryInput, BillDirection, BillInput, DailyTotal } from './bills'
 export type { LifeRecord, MonthCount, RecordInput } from './records'
-export type { Todo } from './todos'
+export type { Subtask, SubtaskInput, Todo } from './todos'
 export type { Change } from './db'
 export { deadline, nowAtEight } from './time'
 
