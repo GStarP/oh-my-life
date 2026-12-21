@@ -47,10 +47,10 @@ export function TileButton({ surface = 'sheet', ...props }: ButtonProps & { surf
     _active={{ bg: 'bg.muted' }} {...props} />
 }
 
-export function PlainInput(props: InputProps) {
-  return <Input variant="subtle" bg="transparent" borderWidth="0" px="0" h="10"
+export const PlainInput = forwardRef<HTMLInputElement, InputProps>(function PlainInput(props, ref) {
+  return <Input ref={ref} variant="subtle" bg="transparent" borderWidth="0" px="0" h="10"
     textStyle="md" color="fg" _focusVisible={{ outline: 'none', boxShadow: 'none' }} {...props} />
-}
+})
 
 export function PickerText({ empty, children, ...props }: BoxProps & { empty?: boolean }) {
   return <Box as="label" position="relative" cursor="pointer" textStyle="md"

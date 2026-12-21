@@ -137,10 +137,8 @@ export function Editor({ item, close }: { item: Todo, close: () => void }) {
                   <Center boxSize="9" flex="none" color="fg.muted">
                     <Icon as={Plus} boxSize="4" strokeWidth={1.9} />
                   </Center>
-                  <Input ref={addRef} variant="subtle" bg="transparent" borderWidth="0" px="0" h="10"
-                    flex="1" minW="0" textStyle="sm" color="fg" placeholder="添加子待办" aria-label="添加子待办"
-                    enterKeyHint="done" _focusVisible={{ outline: 'none', boxShadow: 'none' }}
-                    value={newSub} onChange={e => setNewSub(e.target.value)}
+                  <PlainInput ref={addRef} flex="1" minW="0" textStyle="sm" placeholder="添加子待办" aria-label="添加子待办"
+                    enterKeyHint="done" value={newSub} onChange={e => setNewSub(e.target.value)}
                     onKeyDown={e => {
                       if (e.key === 'Enter') {
                         if (e.nativeEvent.isComposing) { e.preventDefault(); return }
