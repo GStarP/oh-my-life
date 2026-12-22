@@ -1,8 +1,10 @@
-import { Preferences } from '@capacitor/preferences'
 import { cloud, digestPattern, type ExternalStore } from './cloud'
-import { close, discard, exists, install, open, snapshot, ensureIdle, type Database } from './database'
+import type { Database, Driver } from './driver'
 
-export type { ExternalStore, Database }
+export { checkVersion, digest, digestPattern } from './cloud'
+export { s3 } from './s3'
+export type { Database, Driver, HttpRequest, HttpResponse, Snapshot } from './driver'
+export type { ExternalStore }
 export type SyncStatus = 'synced' | 'local_changed' | 'remote_changed' | 'conflict'
 
 export interface Replica {
@@ -33,8 +35,10 @@ export function createReplica(options: {
   local_dir: string
   external_store: ExternalStore | null
   schema_version: number
+  driver: Driver
 }): Replica {
-  const { local_dir: id, schema_version: version } = options
+  const { local_dir: id, schema_version: version, driver } = options
+  const { db: dbDriver, kv, http } = driver
   let external_store = options.external_store
   if (!/^[a-zA-Z0-9_-]+$/.test(id)) throw new Error('Invalid local_dir')
   if (!Number.isInteger(version) || version < 1 || version > 2147483647)
@@ -43,9 +47,9 @@ export function createReplica(options: {
   const key = 'sync:' + id
   const name = (slot: State['active']) => id + '_' + slot
   async function state(): Promise<State | null> {
-    const { value } = await Preferences.get({ key })
+    const value = await kv.get(key)
     if (value === null) {
-      if (await exists(name('a')) || await exists(name('b')))
+      if (await dbDriver.exists(name('a')) || await dbDriver.exists(name('b')))
         throw new Error('Missing replica state')
       return null
     }
@@ -55,12 +59,12 @@ export function createReplica(options: {
         !(s.local_sha256 === null && s.remote_sha256 === null ||
           valid(s.local_sha256) && valid(s.remote_sha256)))
       throw new Error('Invalid replica state')
-    if (!await exists(name(s.active))) throw new Error('Local database missing')
+    if (!await dbDriver.exists(name(s.active))) throw new Error('Local database missing')
     return s
   }
 
   function save(active: State['active'], local: string | null, remote = local) {
-    return Preferences.set({ key, value: JSON.stringify({ active, local_sha256: local, remote_sha256: remote }) })
+    return kv.set(key, JSON.stringify({ active, local_sha256: local, remote_sha256: remote }))
   }
 
   // Keep local access available while a background check waits for R2.
@@ -68,18 +72,18 @@ export function createReplica(options: {
   const sync = queue()
 
   function exportSlot(s: State) {
-    return access(async () => snapshot(await open(name(s.active), version), version))
+    return access(async () => dbDriver.snapshot(await dbDriver.open(name(s.active), version), version))
   }
 
   return {
     getDatabase: () => access(async () => {
       const s = await state()
-      const db = await open(name(s?.active ?? 'a'), version)
+      const db = await dbDriver.open(name(s?.active ?? 'a'), version)
       if (!s) {
         try {
           await save('a', null)
         } catch (error) {
-          await discard(name('a'), version)
+          await dbDriver.discard(name('a'), version)
           throw error
         }
       }
@@ -87,7 +91,7 @@ export function createReplica(options: {
     }),
 
     check: () => sync<SyncStatus>(async () => {
-      const store = cloud(external_store, version)
+      const store = cloud(external_store, version, http)
       const s = await access(state)
       const remote = await store.head(!!s?.remote_sha256)
       if (!s) {
@@ -105,7 +109,7 @@ export function createReplica(options: {
     }),
 
     upload: () => sync(async () => {
-      const store = cloud(external_store, version)
+      const store = cloud(external_store, version, http)
       const s = await access(state)
       if (!s) throw new Error('Local database missing')
       const file = await exportSlot(s)
@@ -115,20 +119,20 @@ export function createReplica(options: {
     }),
 
     download: () => sync(() => access(async () => {
-      const store = cloud(external_store, version)
+      const store = cloud(external_store, version, http)
       const s = await state()
       const slot = s?.active === 'a' ? 'b' : 'a'
-      if (s) await ensureIdle(name(s.active))
+      if (s) await dbDriver.ensureIdle(name(s.active))
       const source = await store.get()
       try {
-        const db = await install(name(slot), version, source)
-        const local = await snapshot(db, version)
+        const db = await dbDriver.install(name(slot), version, source)
+        const local = await dbDriver.snapshot(db, version)
         await save(slot, local.sha256, source.sha256)
       } catch (error) {
-        await discard(name(slot), version)
+        await dbDriver.discard(name(slot), version)
         throw error
       }
-      if (s) await close(name(s.active))
+      if (s) await dbDriver.close(name(s.active))
     })),
 
     configure: next => sync(async () => {
@@ -136,11 +140,11 @@ export function createReplica(options: {
     }),
 
     reset: next => sync(() => access(async () => {
-      await ensureIdle(name('a'))
-      await ensureIdle(name('b'))
-      await discard(name('a'), version)
-      await discard(name('b'), version)
-      await Preferences.remove({ key })
+      await dbDriver.ensureIdle(name('a'))
+      await dbDriver.ensureIdle(name('b'))
+      await dbDriver.discard(name('a'), version)
+      await dbDriver.discard(name('b'), version)
+      await kv.remove(key)
       external_store = next
     })),
   }

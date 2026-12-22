@@ -1,14 +1,44 @@
-import type { ExternalStore, Replica, SyncStatus } from 'sqlite-sync'
-import { digestPattern, s3 } from 'sqlite-sync/s3'
-import { rows, type Access } from './db'
-import type { Images } from './images'
+import { digestPattern, s3, type Driver, type ExternalStore, type Replica, type SyncStatus } from 'sqlite-sync'
+import { rows, type Access, type StoreStatus } from './db'
+import type { Images } from './images-api'
+import { parseListBucketXml, type SyncChoice, type SyncDirection } from './todos-client'
 
-type Direction = 'upload' | 'download' | 'synced'
-type Choice = Exclude<Direction, 'synced'> | 'cancel'
-type Stage = 'check' | 'upload' | 'download' | 'list' | 'uploadImages' | 'downloadImages' | 'cleanup'
+export type SyncScope = 'todos' | 'main'
+export type SyncStage = 'check' | 'upload' | 'download' | 'list' | 'uploadImages' | 'downloadImages' | 'cleanup'
+
+export interface SyncProgress {
+  scope?: SyncScope
+  stage: SyncStage
+  current: number
+  total: number
+}
+
 export interface SyncOptions {
-  onConflict?: () => Choice | Promise<Choice>
-  onProgress?: (progress: { stage: Stage, current: number, total: number }) => void
+  onConflict?: (scope: SyncScope) => SyncChoice | Promise<SyncChoice>
+  onProgress?: (progress: SyncProgress) => void
+}
+
+export interface LifeSyncStatus {
+  todos: StoreStatus
+  main: StoreStatus
+}
+
+export type AggregatedSyncStatus = 'synced' | 'local_changed' | 'remote_changed' | 'mixed' | 'conflict'
+
+export interface SyncResult {
+  todos: SyncDirection | 'cancel'
+  main: SyncDirection | 'cancel'
+}
+
+export function combineSyncStatus(status: LifeSyncStatus): AggregatedSyncStatus {
+  if (status.todos === 'conflict' || status.main === 'conflict') return 'conflict'
+  const hasUpload = status.todos === 'local_changed' || status.main === 'local_changed'
+  const hasDownload = status.todos === 'remote_changed' || status.todos === 'needs_download'
+    || status.main === 'remote_changed' || status.main === 'needs_download'
+  if (hasUpload && hasDownload) return 'mixed'
+  if (hasUpload) return 'local_changed'
+  if (hasDownload) return 'remote_changed'
+  return 'synced'
 }
 
 export class PendingImages extends Error {
@@ -17,11 +47,16 @@ export class PendingImages extends Error {
   }
 }
 
-function remoteImages(bucket: ExternalStore, prefix: string) {
+export const MAIN_EMPTY_QUERY = `SELECT 1 FROM records
+  UNION ALL SELECT 1 FROM record_templates
+  UNION ALL SELECT 1 FROM bill_categories
+  UNION ALL SELECT 1 FROM bills LIMIT 1`
+
+function remoteImages(bucket: ExternalStore, http: Driver['http'], prefix: string) {
   const base = bucket.url.replace(/\/$/, '')
   function object(hash: string) {
     if (!digestPattern.test(hash)) throw Error('无效图片摘要')
-    return s3({ ...bucket, url: base + '/' + prefix + hash })
+    return s3({ ...bucket, url: base + '/' + prefix + hash }, http)
   }
 
   async function list() {
@@ -30,19 +65,16 @@ function remoteImages(bucket: ExternalStore, prefix: string) {
     url.searchParams.set('prefix', prefix)
     const images = new Set<string>()
     while (true) {
-      const response = await s3({ ...bucket, url: url.href })('GET', {}, undefined, true)
+      const response = await s3({ ...bucket, url: url.href }, http)('GET', {}, undefined, true)
       if (response.status !== 200) throw Error('列出图片失败 HTTP ' + response.status)
-      const xml = new DOMParser().parseFromString(response.data, 'application/xml')
-      const text = (tag: string) => xml.querySelector(tag)?.textContent
-      if (xml.documentElement.localName !== 'ListBucketResult' || text('Prefix') !== prefix)
-        throw Error('无效图片列表')
-      for (const entry of xml.querySelectorAll('Contents > Key')) {
-        const key = entry.textContent!
+      const parsed = parseListBucketXml(response.data)
+      if (!parsed.valid || parsed.prefix !== prefix) throw Error('无效图片列表')
+      for (const key of parsed.keys) {
         const hash = key.slice(prefix.length)
         if (key.startsWith(prefix) && digestPattern.test(hash)) images.add(hash)
       }
-      if (text('IsTruncated') === 'false') return images
-      const token = text('NextContinuationToken')
+      if (parsed.isTruncated === 'false') return images
+      const token = parsed.nextToken
       if (!token || token === url.searchParams.get('continuation-token')) throw Error('无效图片分页')
       url.searchParams.set('continuation-token', token)
     }
@@ -52,7 +84,7 @@ function remoteImages(bucket: ExternalStore, prefix: string) {
     async get(hash: string) {
       const result = await object(hash)('GET')
       if (result.status !== 200) throw Error('下载图片失败 HTTP ' + result.status)
-      return result.data as string
+      return result.data
     },
     async put(hash: string, data: string) {
       const result = await object(hash)('PUT', { 'content-type': 'image/webp', 'x-amz-content-sha256': hash }, data)
@@ -65,37 +97,34 @@ function remoteImages(bucket: ExternalStore, prefix: string) {
   }
 }
 
-async function choose(api: Access, status: SyncStatus, options: SyncOptions) {
-  if (status === 'synced') return 'synced'
-  if (status === 'local_changed') return 'upload'
-  if (status === 'remote_changed') return 'download'
-  const empty = await api.read(async db => !(await rows(db, `SELECT 1 FROM todos
-    UNION ALL SELECT 1 FROM records UNION ALL SELECT 1 FROM record_templates
-    UNION ALL SELECT 1 FROM bill_categories UNION ALL SELECT 1 FROM bills LIMIT 1`)).length)
-  if (empty) return 'download'
-  return await options.onConflict?.() ?? 'cancel'
+async function chooseMain(api: Access, status: SyncStatus, onConflict?: () => SyncChoice | Promise<SyncChoice>) {
+  if (status === 'synced') return 'synced' as const
+  if (status === 'local_changed') return 'upload' as const
+  if (status === 'remote_changed') return 'download' as const
+  const empty = await api.read(async db => !(await rows(db, MAIN_EMPTY_QUERY)).length)
+  if (empty) return 'download' as const
+  return await onConflict?.() ?? 'cancel'
 }
 
-export async function verifyBucket(bucket: ExternalStore, prefix = 'data/') {
-  if (!/^[\w-]+(\/[\w-]+)*\/$/.test(prefix)) throw Error('无效对象前缀')
-  const url = new URL(bucket.url.replace(/\/$/, ''))
-  url.searchParams.set('list-type', '2')
-  url.searchParams.set('prefix', prefix)
-  url.searchParams.set('max-keys', '1')
-  const response = await s3({ ...bucket, url: url.href })('GET', {}, undefined, true)
-  if (response.status !== 200) throw Error('连接失败 HTTP ' + response.status)
-  const xml = new DOMParser().parseFromString(response.data, 'application/xml')
-  if (xml.documentElement.localName !== 'ListBucketResult') throw Error('云端响应无效')
-}
-
-export function synchronize(api: Access, replica: Replica, local: Images, getBucket: () => ExternalStore | null, prefix: string) {
-  return (options: SyncOptions = {}) => api.duringSync(async old => {
+export function synchronizeMain(
+  api: Access,
+  replica: Replica,
+  local: Images,
+  getBucket: () => ExternalStore | null,
+  http: Driver['http'],
+  prefix: string,
+) {
+  return (options: {
+    onConflict?: () => SyncChoice | Promise<SyncChoice>
+    onProgress?: (progress: SyncProgress) => void
+  } = {}) => api.duringSync(async old => {
     const bucket = getBucket()
     if (!bucket) throw Error('未配置云端')
-    const remote = remoteImages(bucket, prefix + 'images/')
-    const report = (stage: Stage, current = 1, total = 1) => options.onProgress?.({ stage, current, total })
+    const remote = remoteImages(bucket, http, prefix + 'images/')
+    const report = (stage: SyncStage, current = 1, total = 1) =>
+      options.onProgress?.({ scope: 'main', stage, current, total })
     report('check')
-    const direction = old ? 'download' : await choose(api, await replica.check(), options)
+    const direction = old ? 'download' : await chooseMain(api, await replica.check(), options.onConflict)
     if (direction === 'cancel') return direction
     if (direction === 'download') {
       report('download')
@@ -103,7 +132,7 @@ export function synchronize(api: Access, replica: Replica, local: Images, getBuc
     }
 
     report('list')
-    const refs = await api.read(async db => new Set((await rows<{sha256: string}>(db,
+    const refs = await api.read(async db => new Set((await rows<{ sha256: string }>(db,
       'SELECT DISTINCT sha256 FROM record_images ORDER BY sha256')).map(r => r.sha256)))
     const here = await local.list()
     const there = await remote.list()
@@ -111,7 +140,7 @@ export function synchronize(api: Access, replica: Replica, local: Images, getBuc
     const uploads = [...refs].filter(hash => !there.has(hash))
     if (uploads.length && direction !== 'upload') throw Error('云端缺少引用的原图')
     for (const [i, hash] of downloads.entries()) {
-      report('downloadImages', i+1, downloads.length)
+      report('downloadImages', i + 1, downloads.length)
       if (!there.has(hash)) throw Error('本地缺少引用的原图')
       try {
         await local.put(hash, await remote.get(hash))
@@ -122,7 +151,7 @@ export function synchronize(api: Access, replica: Replica, local: Images, getBuc
     }
     if (direction === 'upload') {
       for (const [i, hash] of uploads.entries()) {
-        report('uploadImages', i+1, uploads.length)
+        report('uploadImages', i + 1, uploads.length)
         await remote.put(hash, await local.get(hash))
       }
       report('upload')
@@ -134,7 +163,7 @@ export function synchronize(api: Access, replica: Replica, local: Images, getBuc
       ...[...there].filter(hash => !refs.has(hash)).map(hash => () => remote.remove(hash)),
     ]
     for (const [i, remove] of cleanup.entries()) {
-      report('cleanup', i+1, cleanup.length)
+      report('cleanup', i + 1, cleanup.length)
       await remove()
     }
     return direction

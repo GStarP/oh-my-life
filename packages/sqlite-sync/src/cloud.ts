@@ -1,25 +1,24 @@
+import type { Driver, Snapshot } from './driver'
 import { digest, digestPattern, s3, type ExternalStore } from './s3'
 export { digest, digestPattern, type ExternalStore } from './s3'
-
-export interface Snapshot {
-  data: string // Base64 across the Capacitor bridge
-  sha256: string
-}
 
 export function checkVersion(source: string, actual: number, expected: number) {
   if (actual !== expected) throw new Error(source + ' schema version ' + actual + ', expected ' + expected)
 }
 
-export function cloud(store: ExternalStore | null, version: number) {
+export function cloud(store: ExternalStore | null, version: number, http: Driver['http']) {
   if (!store) throw new Error('Cloud storage not configured')
-  const send = s3(store)
+  const send = s3(store, http)
 
   async function read(method: 'GET' | 'HEAD') {
-    const response = await send(method).catch(error => {
+    let response = await send(method).catch(error => {
       // Android can lose the HTTP status for an error with no response body.
-      if (method !== 'HEAD' || error.code !== 'FileNotFoundException') throw error
-      return send('GET', { range: 'bytes=0-0' })
+      if (method !== 'HEAD' || error?.code !== 'FileNotFoundException') throw error
+      return send('GET', { range: 'bytes=0-0' }, undefined, true)
     })
+    if (method === 'HEAD' && response.status === 404 && !response.data) {
+      response = await send('GET', { range: 'bytes=0-0' }, undefined, true)
+    }
     if (method === 'HEAD' && response.status === 404 &&
         String(response.data).includes('<Code>NoSuchKey</Code>')) return null
     if (response.status !== 200) throw new Error(method + ' HTTP ' + response.status)
@@ -29,7 +28,7 @@ export function cloud(store: ExternalStore | null, version: number) {
     if (!sha256 || !digestPattern.test(sha256) || !schema || !/^[1-9]\d*$/.test(schema))
       throw new Error('Invalid snapshot metadata')
     checkVersion('Remote', Number(schema), version)
-    return { sha256, data: response.data as string }
+    return { sha256, data: response.data }
   }
 
   return {

@@ -1,15 +1,15 @@
 import { Filesystem, Directory } from '@capacitor/filesystem'
 import { digest, digestPattern } from 'sqlite-sync/s3'
+import type { ImageInput, Images } from './images-api'
 
-export type ImageInput = string | { base64: string }
-export type Images = ReturnType<typeof images>
+export type { ImageInput, Images }
 
 function valid(hash: string) {
   if (!digestPattern.test(hash)) throw Error('无效图片摘要')
   return hash
 }
 
-export function images(id: string) {
+export function images(id: string): Images {
   const directory = Directory.Data
   const root = id + '/images'
   const file = (hash: string) => ({ directory, path: root + '/' + valid(hash) })

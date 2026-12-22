@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import { loadImages } from './images'
 import { loadCloud, loadTheme, queries, report } from './state'
-import { system } from './theme'
+import { system } from 'ui'
 
 void Promise.all([loadTheme(), loadImages(), loadCloud()]).catch(report).finally(() => {
   createRoot(document.getElementById('root')!).render(

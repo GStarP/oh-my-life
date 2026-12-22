@@ -10,7 +10,7 @@ import { encodeImage, pickImages, releaseImages, type EditableImage } from './im
 import { ImageStrip } from './RecordImages'
 import { useTemplates } from './Records'
 import { life, noticeAtom, previewAtom, recordBusyAtom, recordPickerAtom, recordSheetAtom, removalAtom } from './state'
-import { FormLabel, FormRow, PickerText, PlainAction, PlainInput, SymbolIcon, TileButton } from './ui'
+import { FormLabel, FormRow, PickerText, PlainAction, PlainInput, SymbolIcon, TileButton } from 'ui'
 
 type Sheet = NonNullable<ExtractAtomValue<typeof recordSheetAtom>>
 type Draft = { name: string, kind: Field['kind'], value: string, options: string[] }

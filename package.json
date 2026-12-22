@@ -4,9 +4,11 @@
   "packageManager": "pnpm@12.15.0",
   "scripts": {
     "check": "pnpm -r check",
+    "test:dual": "node packages/life/test/node-sync.mjs",
     "test:sync": "pnpm --filter sqlite-sync test:android",
     "test:life": "pnpm --filter sqlite-sync test:android life",
     "apk": "pnpm --filter oh-my-life-android apk",
+    "dmg": "pnpm --filter oh-my-life-desktop dmg",
     "test:ui": "pnpm --filter oh-my-life-android test:ui"
   }
 }

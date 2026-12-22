@@ -1,9 +1,10 @@
 import { Filesystem } from '@capacitor/filesystem'
 import { Preferences } from '@capacitor/preferences'
 import { createReplica, type ExternalStore, type Replica } from '../src'
+import { capacitorDriver } from '../src/capacitor'
 
 function replica(local_dir: string, external_store: ExternalStore | null, schema_version = 1) {
-  return createReplica({ local_dir, external_store, schema_version })
+  return createReplica({ local_dir, external_store, schema_version, driver: capacitorDriver })
 }
 
 function equal(actual: unknown, expected: unknown) {
@@ -89,10 +90,10 @@ export async function changes(store: ExternalStore) {
   equal(await b.check(), 'conflict')
   await verify(b, 3)
   await b.upload()
-  const pathA = (await (await a.getDatabase()).getUrl()).url!
+  const pathA = (await (await a.getDatabase()).getUrl!()).url!
   await a.download()
   await verify(a, 3)
-  const pathB = (await (await a.getDatabase()).getUrl()).url!
+  const pathB = (await (await a.getDatabase()).getUrl!()).url!
   if (pathA === pathB) throw Error('Slot did not change')
   await update(b, 4)
   await b.upload()
@@ -100,7 +101,7 @@ export async function changes(store: ExternalStore) {
   equal(await a.check(), 'conflict')
   await a.download()
   await verify(a, 4)
-  equal((await (await a.getDatabase()).getUrl()).url, pathA)
+  equal((await (await a.getDatabase()).getUrl!()).url, pathA)
   // A non-empty directory at the journal path prevents safe slot cleanup.
   const path = pathB + '-journal'
   await Filesystem.mkdir({ path })
@@ -113,7 +114,7 @@ export async function changes(store: ExternalStore) {
   } finally {
     await Filesystem.rmdir({ path, recursive: true })
   }
-  await Preferences.set({ key: 'rightPath', value: (await (await b.getDatabase()).getUrl()).url! })
+  await Preferences.set({ key: 'rightPath', value: (await (await b.getDatabase()).getUrl!()).url! })
   equal(await a.check(), 'synced')
 }
 

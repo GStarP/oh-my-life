@@ -1,0 +1,32 @@
+{
+  "name": "oh-my-life-desktop",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "dev": "vite --port 1420 --strictPort",
+    "build": "pnpm check && vite build",
+    "tauri": "tauri",
+    "dmg": "tauri build --bundles dmg"
+  },
+  "dependencies": {
+    "@chakra-ui/react": "3.36.1",
+    "@emotion/react": "^11.14.0",
+    "@tanstack/react-query": "^5.90.0",
+    "@tauri-apps/api": "^2.5.0",
+    "jotai": "^2.19.1",
+    "life": "workspace:*",
+    "lucide-react": "1.8.0",
+    "react": "19.2.5",
+    "react-dom": "19.2.5",
+    "sqlite-sync": "workspace:*",
+    "ui": "workspace:*"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.5.0",
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.3",
+    "typescript": "5.9.3",
+    "vite": "^8.0.9"
+  }
+}

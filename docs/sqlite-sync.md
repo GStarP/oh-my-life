@@ -15,16 +15,19 @@
 
 ```ts
 import { createReplica } from 'sqlite-sync'
+import { capacitorDriver } from 'sqlite-sync/capacitor'
 
 const replica = createReplica({
   local_dir: 'life',
   schema_version: version,
   external_store: { url, accessKeyId, secretAccessKey },
+  driver: capacitorDriver,
 })
 const db = await replica.getDatabase()
 ```
 
-- `local_dir` 是副本标识，只含英文字母、数字、下划线和连字符。Android SQLite 插件统一管理数据库目录，包用标识区分库名和状态键。
+- `driver` 注入平台底层能力（SQLite 连接与快照、KV 状态、HTTPS 请求）。`sqlite-sync/capacitor` 提供 Android 驱动，桌面端（Tauri）由宿主注入 `tauriDriver`。
+- `local_dir` 是副本标识，只含英文字母、数字、下划线和连字符。各平台驱动按标识隔离库文件与状态键。
 - `schema_version` 由调用方指定，见 [life 支持的版本](life.md#初始化与版本)。
 - `external_store` 的 `url` 是含桶名和对象键的完整 HTTPS 地址，签名使用 S3 服务和 R2 的 `auto` 区域。每个配置指向一个云端数据库对象，每个本地副本只绑定一个对象。未配置时传 `null`，本地读写照常可用，三个同步方法调用时报未配置错误。
 

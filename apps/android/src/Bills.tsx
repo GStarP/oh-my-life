@@ -13,9 +13,8 @@ import {
 } from './state'
 import {
   dayLabel, EmptyState, FormRow, MonthDrawer, Page, PlainAction, PlainInput, ScrollArea, SymbolIcon,
-  tagPalette, TopBar,
-} from './ui'
-import { useListGesture } from './useListGesture'
+  tagPalette, TopBar, useListGesture,
+} from 'ui'
 import { useTimeline } from './useTimeline'
 
 export function formatCents(cents: number) {

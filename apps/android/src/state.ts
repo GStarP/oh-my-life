@@ -2,11 +2,16 @@ import { Preferences } from '@capacitor/preferences'
 import { registerPlugin, SystemBars, SystemBarsStyle } from '@capacitor/core'
 import { QueryClient } from '@tanstack/react-query'
 import { atom, getDefaultStore } from 'jotai'
-import { createLife, type Bill, type BillCategory, type BillDirection, type LifeRecord, type Template } from 'life'
+import {
+  type Bill, type BillCategory, type BillDirection, type Change, type LifeRecord, type LifeSyncStatus,
+  type StoreStatus, type SyncChoice, type SyncProgress, type SyncScope, type SyncStage, type Template,
+} from 'life'
+import { createAndroidLife } from 'life/capacitor'
+import { needsAppUpdate, needsDbDownload } from 'ui'
 import { loadCloudConfig, parseCloud, saveCloudConfig, type CloudConfig } from './cloud'
 import { clearImageCache } from './images'
 
-export const life = createLife({ local_dir: 'life', bucket: null })
+export const life = createAndroidLife({ local_dir: 'life', bucket: null })
 export const queries = new QueryClient({
   defaultOptions: { queries: {
     networkMode: 'always', staleTime: Infinity, retry: false,
@@ -14,14 +19,12 @@ export const queries = new QueryClient({
   } },
 })
 
-export type SyncStatus = Awaited<ReturnType<typeof life.check>>
-export type SyncStage = 'check' | 'upload' | 'download' | 'list' | 'uploadImages' | 'downloadImages' | 'cleanup'
-export type SyncProgress = { stage: SyncStage, current: number, total: number }
-export type SyncChoice = 'upload' | 'download' | 'cancel'
+export type SyncStatus = LifeSyncStatus
+export type { SyncChoice, SyncProgress, SyncScope, SyncStage }
 export type SyncModal =
   | null
   | { kind: 'progress', progress: SyncProgress }
-  | { kind: 'conflict', resolve: (choice: SyncChoice) => void }
+  | { kind: 'conflict', scope: SyncScope, resolve: (choice: SyncChoice) => void }
 export type SyncState =
   | { kind: 'unconfigured' }
   | { kind: 'checking', previous?: SyncStatus }
@@ -64,13 +67,15 @@ export const removalAtom = atom<null | 'delete' | { kind: 'field' | 'image', ind
 export const previewAtom = atom<string | null>(null)
 export const noticeAtom = atom('')
 export const editorAtom = atom<number | null>(null)
+export const todoPickerAtom = atom<null | 'date' | 'time'>(null)
 export const confirmAtom = atom(false)
 export const darkAtom = atom(false)
 export const errorAtom = atom('')
 const store = getDefaultStore()
 
 let configGen = 0
-let mutationGen = 0
+let todosMutationGen = 0
+let mainMutationGen = 0
 let checkSeq = 0
 
 export function report(error: unknown) {
@@ -91,15 +96,7 @@ export async function setPendingImages(pending: boolean) {
   else await Preferences.remove({ key: 'sync_pending_images' })
 }
 
-export function needsAppUpdate(message: string) {
-  if (message.includes('请升级应用')) return true
-  const m = /Remote schema version (\d+), expected (\d+)/.exec(message)
-  return Boolean(m && Number(m[1]) > Number(m[2]))
-}
-
-export function needsDbDownload(message: string) {
-  return message.includes('请点击右上角同步最新数据')
-}
+export { needsAppUpdate, needsDbDownload }
 
 function knownStatus(state: SyncState): SyncStatus | undefined {
   if (state.kind === 'ready') return state.status
@@ -107,11 +104,19 @@ function knownStatus(state: SyncState): SyncStatus | undefined {
   return undefined
 }
 
-export function onLocalMutation() {
-  mutationGen++
+function dirtyStore(prev: StoreStatus | undefined): StoreStatus {
+  return prev === 'remote_changed' || prev === 'conflict' ? 'conflict' : 'local_changed'
+}
+
+export function onLocalMutation(change: Change) {
+  const isTodos = change === 'todos'
+  if (isTodos) todosMutationGen++
+  else mainMutationGen++
   if (!store.get(cloudAtom)) return
-  const prev = knownStatus(store.get(syncStateAtom))
-  const next: SyncStatus = prev === 'remote_changed' || prev === 'conflict' ? 'conflict' : 'local_changed'
+  const prev = knownStatus(store.get(syncStateAtom)) ?? { todos: 'synced', main: 'synced' }
+  const next: SyncStatus = isTodos
+    ? { ...prev, todos: dirtyStore(prev.todos) }
+    : { ...prev, main: dirtyStore(prev.main) }
   store.set(syncStateAtom, { kind: 'ready', status: next })
 }
 
@@ -121,22 +126,22 @@ export async function refreshSyncStatus(options?: { manual?: boolean }) {
     return
   }
   const myConfig = configGen
-  const myMutation = mutationGen
+  const myTodosMut = todosMutationGen
+  const myMainMut = mainMutationGen
   const myCheck = ++checkSeq
   const previous = knownStatus(store.get(syncStateAtom))
   store.set(syncStateAtom, { kind: 'checking', previous })
   try {
     const result = await life.check()
     if (myConfig !== configGen || myCheck !== checkSeq) return
-    if (myMutation !== mutationGen) {
-      const next: SyncStatus = result === 'remote_changed' || result === 'conflict' ? 'conflict' : 'local_changed'
-      store.set(syncStateAtom, { kind: 'ready', status: next })
-      return
+    const next: SyncStatus = {
+      todos: myTodosMut !== todosMutationGen ? dirtyStore(result.todos) : result.todos,
+      main: myMainMut !== mainMutationGen ? dirtyStore(result.main) : result.main,
     }
-    store.set(syncStateAtom, { kind: 'ready', status: result })
+    store.set(syncStateAtom, { kind: 'ready', status: next })
   } catch (error) {
     if (myConfig !== configGen || myCheck !== checkSeq) return
-    if (myMutation !== mutationGen) return
+    if (myTodosMut !== todosMutationGen || myMainMut !== mainMutationGen) return
     const message = error instanceof Error ? error.message : String(error)
     store.set(syncStateAtom, { kind: 'error', message, previous })
     if (needsAppUpdate(message)) {
@@ -169,7 +174,8 @@ export async function loadCloud() {
 export async function applyCloud(next: CloudConfig, switchSource: boolean) {
   const { config, store: bucket } = parseCloud(next)
   configGen++
-  mutationGen++
+  todosMutationGen++
+  mainMutationGen++
   checkSeq++
   if (switchSource) {
     await life.reset(bucket)

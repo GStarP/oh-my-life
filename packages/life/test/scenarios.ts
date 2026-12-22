@@ -1,6 +1,7 @@
 import { digest, s3 } from 'sqlite-sync/s3'
-import { images } from '../src/images'
-import { createLife, deadline, editFields, verifyBucket, type Config } from '../src'
+import { capacitorHttp } from 'sqlite-sync/capacitor'
+import { createAndroidLife as createLife, images, verifyAndroidBucket as verifyBucket, type AndroidConfig as Config } from '../src/capacitor'
+import { combineSyncStatus, deadline, editFields } from '../src'
 
 function equal(actual: unknown, expected: unknown) {
   if (JSON.stringify(actual) !== JSON.stringify(expected))
@@ -265,37 +266,35 @@ export async function exchange(config: Config) {
   const image = webp('orange')
   const id = await a.records.save({ occurred_at, images:[image] })
   const phases: string[] = []
-  equal(await a.sync({ onProgress: p => phases.push(p.stage) }), 'upload')
-  equal(phases, ['check','list','uploadImages','upload'])
-  equal(await b.sync(), 'download')
-  equal(events, ['database'])
+  equal(await a.sync({ onProgress: p => phases.push(p.stage) }), { todos: 'upload', main: 'upload' })
+  equal(phases, ['check','upload','check','list','uploadImages','upload'])
+  equal(await b.sync(), { todos: 'download', main: 'download' })
+  equal(events, ['database', 'database'])
   const [record] = (await b.records.list()).items
   equal(await b.records.images.get(record.images[0]), image.base64)
   await a.todos.create({ title: 'A' })
   await b.todos.create({ title: 'B' })
   await a.sync()
-  equal(await b.check(), 'conflict')
-  equal(await b.sync({ onConflict: async () => {
+  equal(combineSyncStatus(await b.check()), 'conflict')
+  equal(await b.sync({ onConflict: async scope => {
+    equal(scope, 'todos')
     await fails(b.todos.create({ title:'blocked' }), '正在同步')
     await fails(b.sync(), '正在同步')
     return 'cancel' as const
-  }}), 'cancel')
+  }}), { todos: 'cancel', main: 'cancel' })
   equal((await b.todos.list())[0].title, 'B')
-  equal(await b.sync({ onConflict: () => 'download' }), 'download')
+  equal(await b.sync({ onConflict: () => 'download' }), { todos: 'download', main: 'synced' })
   equal((await b.todos.list())[0].title, 'A')
+  // Modifying todos on b while deleting records on a no longer conflicts across DBs.
   await b.todos.create({ title: 'second' })
   await a.records.delete(id)
   await a.sync()
-  equal(await b.sync({ onConflict: () => 'upload' }), 'upload')
+  equal(combineSyncStatus(await b.check()), 'mixed')
+  equal(await b.sync(), { todos: 'upload', main: 'download' })
   await a.sync()
-  equal(await a.records.images.get(record.images[0]), image.base64)
-  await b.records.delete(id)
-  phases.length = 0
-  await b.sync({ onProgress: p => phases.push(p.stage) })
-  equal(phases, ['check','list','upload','cleanup'])
-  await a.sync()
-  await fails(a.records.images.get(record.images[0]), '')
-  equal(await b.sync(), 'synced')
+  equal((await a.todos.list()).length, 2)
+  await fails(b.records.images.get(record.images[0]), '')
+  equal(await b.sync(), { todos: 'synced', main: 'synced' })
 }
 
 // Simulate a corrupt download, edits before resuming, and missing sources on each side.
@@ -305,13 +304,13 @@ export async function recovery(config: Config) {
   const colors = [webp('purple'), webp('lime')]
   const hashes = await Promise.all(colors.map(c => digest(c.base64)))
   const [extra, original] = hashes[0] < hashes[1] ? colors : colors.reverse()
-  const key = (hash: string) => s3({ ...config.bucket!, url: config.bucket!.url + '/' + config.prefix + 'images/' + hash })
+  const key = (hash: string) => s3({ ...config.bucket!, url: config.bucket!.url + '/' + config.prefix + 'images/' + hash }, capacitorHttp)
   const local = images(config.local_dir)
   await a.records.save({ occurred_at, images:[extra, original] })
   const [one, two] = (await a.records.list()).items[0].images
   await local.remove(one)
   await fails(a.sync(), '本地缺少')
-  equal(await b.check(), 'synced')
+  equal(combineSyncStatus(await b.check()), 'synced')
   await local.put(one, extra.base64)
   await a.sync()
   const put = (hash: string, data: string) => key(hash)('PUT', { 'content-type': 'image/webp' }, data)
@@ -324,13 +323,13 @@ export async function recovery(config: Config) {
   await put(two, extra.base64)
   await fails(b.sync(), '仍有 1 张图片')
   equal(await b.records.images.get(one), extra.base64)
-  equal(await b.check(), 'synced')
+  equal(combineSyncStatus(await b.check()), 'synced')
   equal((await key(orphan)('HEAD')).status, 200)
   await put(two, original.base64)
-  await b.todos.create({ title:'before resuming' })
+  await b.records.templates.save({ mode: 'create', type: 'Resume', icon: 'star', fields: [] })
   const phases: string[] = []
-  equal(await b.sync({ onProgress:p => phases.push(p.stage) }), 'upload')
-  equal(phases, ['check','list','downloadImages','upload','cleanup'])
+  equal(await b.sync({ onProgress:p => phases.push(p.stage) }), { todos: 'synced', main: 'upload' })
+  equal(phases, ['check','check','list','downloadImages','upload','cleanup'])
   equal(await b.records.images.get(two), original.base64)
   equal((await key(orphan)('GET')).status, 404)
   // Cleanup after a database-only check must still run on the next manual sync.
@@ -340,14 +339,14 @@ export async function recovery(config: Config) {
   await fails(b.sync({ onProgress: p => {
     if (p.stage === 'cleanup') throw Error('中断清理')
   }}), '中断清理')
-  equal(await b.sync(), 'synced')
+  equal(await b.sync(), { todos: 'synced', main: 'synced' })
   equal((await key(orphan)('GET')).status, 404)
   // Verify read-only bucket verification, credential rotation keeping baseline, and source reset.
   await verifyBucket(config.bucket!, config.prefix)
   await fails(verifyBucket({ ...config.bucket!, secretAccessKey: 'invalid-secret' }, config.prefix), 'HTTP 403')
   await b.configure(config.bucket!)
-  equal(await b.check(), 'synced')
+  equal(combineSyncStatus(await b.check()), 'synced')
   await b.reset(config.bucket!)
   equal((await b.todos.list()).length, 0)
-  equal(await b.check(), 'conflict')
+  equal(combineSyncStatus(await b.check()), 'remote_changed')
 }

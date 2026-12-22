@@ -147,7 +147,8 @@ try {
         return Array.from(xml.matchAll(/<Key>([^<]+)<\/Key>/g), m => m[1])
       }
       for (const key of await keys()) {
-        if (!key.startsWith(prefix + 'images/') || !/^[a-f0-9]{64}$/.test(key.slice(prefix.length + 7)))
+        if (key !== prefix + 'todos.sqlite' &&
+            (!key.startsWith(prefix + 'images/') || !/^[a-f0-9]{64}$/.test(key.slice(prefix.length + 7))))
           throw Error('Unexpected test object')
         await client.fetch(root + '/' + key, { method: 'DELETE' })
       }

@@ -15,10 +15,10 @@ import {
   billParentDetailAtom, billSheetAtom, billSubPickerAtom, bumpImageRevision, cloudAtom, cloudBusyAtom,
   cloudConfirmAtom, cloudPageAtom, confirmAtom, darkAtom, editorAtom, errorAtom, life, monthPickerAtom,
   noticeAtom, onLocalMutation, previewAtom, queries, recordBusyAtom, recordPickerAtom, recordSheetAtom,
-  refreshSyncStatus, removalAtom, setDark, settingsAtom, syncModalAtom, tabAtom, templatesAtom,
+  refreshSyncStatus, removalAtom, setDark, settingsAtom, syncModalAtom, tabAtom, templatesAtom, todoPickerAtom,
 } from './state'
 import { Todos } from './Todos'
-import { Page, ScrollArea, TopBar } from './ui'
+import { Page, ScrollArea, TopBar } from 'ui'
 import { checkAndUpdate, initAppUpdate, updateStateAtom } from './update'
 
 function back() {
@@ -45,6 +45,7 @@ function back() {
   else if (store.get(templatesAtom)) store.set(templatesAtom, false)
   else if (store.get(cloudPageAtom)) store.set(cloudPageAtom, false)
   else if (store.get(confirmAtom)) store.set(confirmAtom, false)
+  else if (store.get(todoPickerAtom)) store.set(todoPickerAtom, null)
   else if (store.get(editorAtom) !== null) {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
     store.set(editorAtom, null)
@@ -139,7 +140,7 @@ export function App() {
       } else {
         void queries.invalidateQueries({ queryKey: [change] })
         if (change === 'bills.categories') void queries.invalidateQueries({ queryKey: ['bills'] })
-        onLocalMutation()
+        onLocalMutation(change)
       }
     })
     const backListener = Android.addListener('backButton', back)

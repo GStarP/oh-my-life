@@ -1,5 +1,5 @@
-import { CapacitorHttp } from '@capacitor/core'
 import { AwsClient } from 'aws4fetch'
+import type { Driver, HttpResponse } from './driver'
 
 export interface ExternalStore {
   url: string
@@ -18,18 +18,24 @@ export async function digest(data: string) {
   return Array.from(new Uint8Array(sha), byte => byte.toString(16).padStart(2, '0')).join('')
 }
 
-export function s3(store: ExternalStore) {
+export function s3(store: ExternalStore, http: Driver['http']) {
   const { url, ...credentials } = store
   if (new URL(url).protocol !== 'https:') throw new Error('HTTPS required')
   const signer = new AwsClient({ ...credentials, region: 'auto', service: 's3' })
 
-  return async function send(method: 'GET' | 'HEAD' | 'PUT' | 'DELETE', headers?: Record<string, string>, data?: string, text = false) {
+  return async function send(
+    method: 'GET' | 'HEAD' | 'PUT' | 'DELETE',
+    headers?: Record<string, string>,
+    data?: string,
+    text = false,
+  ): Promise<HttpResponse> {
     const signed = await signer.sign(url, { method, headers })
-    return CapacitorHttp.request({
-      url: signed.url, method, headers: Object.fromEntries(signed.headers),
-      responseType: text ? 'text' : 'arraybuffer', disableRedirects: true,
-      connectTimeout: 15000, readTimeout: 60000,
-      ...(data && { data, dataType: 'file' }),
+    return http.request({
+      url: signed.url,
+      method,
+      headers: Object.fromEntries(signed.headers),
+      data,
+      text,
     })
   }
 }

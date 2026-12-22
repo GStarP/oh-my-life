@@ -24,6 +24,13 @@ const config = defineConfig({
       userSelect: 'text',
       accentColor: 'var(--chakra-colors-fg)',
     },
+    'input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button': {
+      WebkitAppearance: 'none',
+      margin: 0,
+    },
+    'input[type="number"]': {
+      appearance: 'textfield',
+    },
     button: {
       touchAction: 'manipulation',
     },

@@ -2,7 +2,11 @@
   "name": "life",
   "private": true,
   "type": "module",
-  "exports": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./todos": "./src/todos-client.ts",
+    "./capacitor": "./src/capacitor.ts"
+  },
   "scripts": {
     "check": "tsc --noEmit"
   },

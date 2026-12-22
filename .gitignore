@@ -4,4 +4,7 @@ node_modules/
 packages/sqlite-sync/android/
 packages/sqlite-sync/dist/
 apps/android/dist/
+apps/desktop/dist/
+apps/desktop/src-tauri/target/
+apps/desktop/src-tauri/gen/schemas/
 artifacts/

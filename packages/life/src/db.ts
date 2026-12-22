@@ -1,9 +1,14 @@
-import type { Database, Replica } from 'sqlite-sync'
-import schema from '../schema.sql?raw'
+import type { Database, Replica, SyncStatus } from 'sqlite-sync'
 
-export const version = Number(schema.match(/PRAGMA user_version = (\d+);/)?.[1])
 export type Change = 'todos' | 'records' | 'records.templates' | 'bills' | 'bills.categories' | 'database'
+export type StoreStatus = SyncStatus | 'needs_download'
 export type Access = ReturnType<typeof access>
+
+export function parseVersion(schema: string) {
+  const v = Number(schema.match(/PRAGMA user_version = (\d+);/)?.[1])
+  if (!Number.isInteger(v) || v < 1) throw Error('无效数据库版本号')
+  return v
+}
 
 export async function rows<T>(db: Database, sql: string, params: unknown[] = []): Promise<T[]> {
   return (await db.query(sql, params)).values as T[] ?? []
@@ -15,7 +20,7 @@ export async function run(db: Database, sql: string, params: unknown[] = []) {
   return result
 }
 
-async function initialize(db: Database) {
+async function initialize(db: Database, schema: string, version: number) {
   const [{ user_version }] = await rows<{ user_version: number }>(db, 'PRAGMA user_version')
   if (user_version !== 0) return user_version
   if ((await rows(db, "SELECT 1 FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' LIMIT 1")).length)
@@ -29,7 +34,8 @@ async function initialize(db: Database) {
   return version
 }
 
-export function access(replica: Replica) {
+export function access(replica: Replica, schema: string, isEmptyQuery?: string) {
+  const version = parseVersion(schema)
   const listeners = new Set<(change: Change) => void>()
   let pending = Promise.resolve()
   let syncing = false
@@ -50,7 +56,7 @@ export function access(replica: Replica) {
   async function current(allowOld = false) {
     const db = await replica.getDatabase()
     if (db !== initialized) {
-      const actual = await initialize(db)
+      const actual = await initialize(db, schema, version)
       if (actual > version) throw Error('请升级应用')
       if (actual !== version) {
         if (allowOld && actual > 0) return null
@@ -91,16 +97,26 @@ export function access(replica: Replica) {
     })
   }
 
+  async function isEmpty(db: Database) {
+    if (!isEmptyQuery) return false
+    return !(await rows(db, isEmptyQuery)).length
+  }
+
   return {
-    read, write,
+    version,
+    read,
+    write,
     subscribe(listener: (change: Change) => void) {
       listeners.add(listener)
       return () => { listeners.delete(listener) }
     },
-    async check() {
+    async check(): Promise<StoreStatus> {
       if (syncing) throw Error('正在同步')
-      await queue(() => current())
-      return replica.check()
+      const db = await queue(() => current(true))
+      if (db === null) return 'needs_download'
+      const status = await replica.check()
+      if (status === 'conflict' && await queue(() => isEmpty(db))) return 'remote_changed'
+      return status
     },
     async duringSync<T>(task: (old: boolean) => Promise<T>) {
       if (syncing) throw Error('正在同步')

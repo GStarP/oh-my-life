@@ -1,21 +1,47 @@
-import { Box, Button, Center, chakra, Dialog, Drawer, HStack, Icon, IconButton, Input, Portal, Stack, Textarea } from '@chakra-ui/react'
-import { useAtom } from 'jotai'
-import type { Todo } from 'life'
+import { Box, Button, Center, Dialog, Drawer, HStack, Icon, IconButton, Input, Portal, Stack, Textarea } from '@chakra-ui/react'
+import type { SubtaskInput, Todo } from 'life'
 import { Check, Plus, X } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { confirmAtom, life, report } from './state'
-import { FormLabel, FormRow, PickerText, PlainAction, PlainInput } from './ui'
+import { DatePickerDrawer, TimePickerDrawer } from './Pickers'
+import { FormLabel, FormRow, PlainAction, PlainInput } from './ui'
 
 type SubDraft = { key: number, id?: number, title: string, completed: boolean }
 
-export function Editor({ item, close }: { item: Todo, close: () => void }) {
-  const [confirm, setConfirm] = useAtom(confirmAtom)
+export interface TodoApi {
+  list(): Promise<Todo[]>
+  create(input: { title: string }): Promise<number>
+  update(id: number, changes: {
+    title?: string
+    notes?: string
+    importance?: number
+    due_at?: string | null
+    completed?: boolean
+    subtasks?: SubtaskInput[]
+  }): Promise<void>
+  toggleSubtask(id: number, completed: boolean): Promise<void>
+  delete(id: number): Promise<void>
+  move(id: number, target: 'highest' | { id: number, side: 'before' | 'after' }): Promise<void>
+}
+
+export function Editor({ item, api, confirm, onConfirmChange, picker: controlledPicker, onPickerChange, onError, close }: {
+  item: Todo
+  api: Pick<TodoApi, 'update' | 'delete'>
+  confirm: boolean
+  onConfirmChange: (open: boolean) => void
+  picker?: null | 'date' | 'time'
+  onPickerChange?: (next: null | 'date' | 'time') => void
+  onError: (error: unknown) => void
+  close: () => void
+}) {
   const [title, setTitle] = useState(item.title)
   const [notes, setNotes] = useState(item.notes)
   const [importance, setImportance] = useState(String(item.importance))
   const [initialDate, initialTime = ''] = item.due_at?.split(' ') ?? ['', '']
   const [date, setDate] = useState(initialDate)
   const [time, setTime] = useState(initialTime)
+  const [localPicker, setLocalPicker] = useState<null | 'date' | 'time'>(null)
+  const picker = controlledPicker !== undefined ? controlledPicker : localPicker
+  const setPicker = onPickerChange ?? setLocalPicker
   const [subtasks, setSubtasks] = useState<SubDraft[]>(() =>
     item.subtasks.map(s => ({ key: s.id, id: s.id, title: s.title, completed: s.completed })),
   )
@@ -35,6 +61,7 @@ export function Editor({ item, close }: { item: Todo, close: () => void }) {
   function dismiss() {
     if (saving) return
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+    setPicker(null)
     close()
   }
 
@@ -50,19 +77,21 @@ export function Editor({ item, close }: { item: Todo, close: () => void }) {
       const nextSubtasks = pending
         ? [...subtasks, { key: nextKey.current--, title: pending, completed: false }]
         : subtasks
-      await life.todos.update(item.id, {
+      await api.update(item.id, {
         title: nextTitle,
         notes,
         importance: nextImportance,
         due_at: nextDue,
         subtasks: nextSubtasks.map(({ id, title: subTitle, completed }) => ({ id, title: subTitle, completed })),
       })
+      setPicker(null)
       close()
-    } catch (error) { report(error) }
+    } catch (error) { onError(error) }
     finally { setSaving(false) }
   }
 
-  return <Drawer.Root open placement="bottom" initialFocusEl={() => null} onOpenChange={e => { if (!e.open && !confirm) dismiss() }}>
+  return <Drawer.Root open placement="bottom" initialFocusEl={() => null}
+    onOpenChange={e => { if (!e.open && !confirm && !picker) dismiss() }}>
     <Portal>
       <Drawer.Backdrop />
       <Drawer.Positioner>
@@ -88,22 +117,18 @@ export function Editor({ item, close }: { item: Todo, close: () => void }) {
                 <FormRow>
                   <FormLabel>截止时间</FormLabel>
                   <HStack flex="1" minW="0" gap="3">
-                    <PickerText empty={!date}>
+                    <Button as="button" type="button" variant="plain" h="10" px="0" minW="0"
+                      textStyle="md" fontWeight="normal" fontVariantNumeric="tabular-nums"
+                      color={date ? 'fg' : 'fg.muted'} aria-label="截止日期"
+                      onClick={() => setPicker('date')}>
                       {date || '选择日期'}
-                      <chakra.input aria-label="截止日期" type="date" value={date}
-                        position="absolute" inset="0" opacity="0" w="full" h="full"
-                        onChange={e => {
-                          const next = e.target.value
-                          setDate(next)
-                          if (!next) setTime('')
-                        }} />
-                    </PickerText>
-                    {date && <PickerText empty={!time}>
+                    </Button>
+                    {date && <Button as="button" type="button" variant="plain" h="10" px="0" minW="0"
+                      textStyle="md" fontWeight="normal" fontVariantNumeric="tabular-nums"
+                      color={time ? 'fg' : 'fg.muted'} aria-label="截止时间"
+                      onClick={() => setPicker('time')}>
                       {time || '选择时间'}
-                      <chakra.input aria-label="截止时间" type="time" value={time}
-                        position="absolute" inset="0" opacity="0" w="full" h="full"
-                        onChange={e => setTime(e.target.value)} />
-                    </PickerText>}
+                    </Button>}
                   </HStack>
                   {date && <IconButton aria-label="清除截止时间" variant="ghost" size="2xs" color="fg.muted"
                     onClick={() => { setDate(''); setTime('') }}><Icon as={X} boxSize="4" /></IconButton>}
@@ -148,7 +173,7 @@ export function Editor({ item, close }: { item: Todo, close: () => void }) {
                     }} />
                 </HStack>
               </Box>
-              <Button w="full" variant="subtle" colorPalette="red" disabled={saving} onClick={() => setConfirm(true)}>
+              <Button w="full" variant="subtle" colorPalette="red" disabled={saving} onClick={() => onConfirmChange(true)}>
                 删除待办
               </Button>
             </Stack>
@@ -156,14 +181,18 @@ export function Editor({ item, close }: { item: Todo, close: () => void }) {
         </Drawer.Content>
       </Drawer.Positioner>
     </Portal>
-    <Dialog.Root open={confirm} placement="center" role="alertdialog" onOpenChange={e => setConfirm(e.open)}>
+    <DatePickerDrawer open={picker === 'date'} value={date}
+      onConfirm={next => { setDate(next); if (!next) setTime('') }} onClose={() => setPicker(null)} />
+    <TimePickerDrawer open={picker === 'time'} value={time}
+      onConfirm={next => setTime(next)} onClose={() => setPicker(null)} />
+    <Dialog.Root open={confirm} placement="center" role="alertdialog" onOpenChange={e => onConfirmChange(e.open)}>
       <Portal><Dialog.Backdrop /><Dialog.Positioner px="6"><Dialog.Content>
         <Dialog.Header><Dialog.Title>删除待办？</Dialog.Title></Dialog.Header>
         <Dialog.Body overflowWrap="anywhere" maxH="40dvh" overflowY="auto">{item.title}</Dialog.Body>
         <Dialog.Footer>
-          <Button variant="ghost" onClick={() => setConfirm(false)}>取消</Button>
+          <Button variant="ghost" onClick={() => onConfirmChange(false)}>取消</Button>
           <Button colorPalette="red" onClick={() => {
-            void life.todos.delete(item.id).then(() => { setConfirm(false); close() }).catch(report)
+            void api.delete(item.id).then(() => { onConfirmChange(false); setPicker(null); close() }).catch(onError)
           }}>删除</Button>
         </Dialog.Footer>
       </Dialog.Content></Dialog.Positioner></Portal>

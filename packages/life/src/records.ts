@@ -1,7 +1,7 @@
 import type { Database } from 'sqlite-sync'
 import { rows, run, type Access } from './db'
 import { attributes, templates, type Attributes } from './templates'
-import type { ImageInput, Images } from './images'
+import type { ImageInput, Images } from './images-api'
 import { nextMonthStart, timestamp } from './time'
 
 export interface LifeRecord {

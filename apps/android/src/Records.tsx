@@ -9,8 +9,7 @@ import { useCallback, useState } from 'react'
 import { SettingsButton, SyncButton } from './BarButtons'
 import { ImageStrip } from './RecordImages'
 import { life, monthPickerAtom, recordSheetAtom, settingsAtom, tabAtom, templatesAtom } from './state'
-import { dayLabel, EmptyState, MonthDrawer, Page, PlainAction, ScrollArea, SymbolIcon, tagPalette, TileButton, TopBar } from './ui'
-import { useListGesture } from './useListGesture'
+import { dayLabel, EmptyState, MonthDrawer, Page, PlainAction, ScrollArea, SymbolIcon, tagPalette, TileButton, TopBar, useListGesture } from 'ui'
 import { useTimeline } from './useTimeline'
 
 export function useTemplates(enabled = true) {

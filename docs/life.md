@@ -1,17 +1,22 @@
 # life · 客户端业务逻辑与数据库
 
-Android 和 Agent 使用[同一套表结构](../packages/life/schema.sql)。待办、生活记录、模板、记账与分类保存在同一个 SQLite 文件中。原图独立存放，数据库只保存图片引用。设备偏好、凭证和[同步基线](sqlite-sync.md#如何判断变化)留在库外。
+Android、Desktop 与 Agent 使用同一套表结构：[待办建库 SQL](../packages/life/todos.sql)（`todos.sqlite`）与[记录与记账建库 SQL](../packages/life/schema.sql)（`database.sqlite`）。原图独立存放，仅 `database.sqlite` 保存图片引用。设备偏好、凭证和[同步基线](sqlite-sync.md#如何判断变化)留在库外。
 
 ## 客户端接口
 
-Android 和未来的 PC 客户端通过 `createLife(config)` 创建实例，所有业务数据读写都经过 `life`。客户端负责界面、手势、表单草稿、设备偏好和平台能力。`life` 不向客户端暴露数据库连接或任意 SQL 接口。Agent 独立遵循 [Skill](../skills/oh-my-life/SKILL.md)。
+客户端通过 `createTodos(config)`（仅待办，供 Desktop 使用）或 `createLife(config)`（待办 + 记录 + 记账双库组合，供 Android 使用；`life/capacitor` 提供 `createAndroidLife`）创建实例，所有业务数据读写都经过 `life`。`life` 不向客户端暴露数据库连接或任意 SQL 接口。Agent 独立遵循 [Skill](../skills/oh-my-life/SKILL.md)。
 
-[入口与类型](../packages/life/src/index.ts)直接导出 TypeScript。使用支持 `?raw` 文本导入的构建工具加载 [schema.sql](../packages/life/schema.sql)，建库和版本检查共用该文件。
+[入口与类型](../packages/life/src/index.ts)直接导出 TypeScript。使用支持 `?raw` 文本导入的构建工具加载 [todos.sql](../packages/life/todos.sql) 与 [schema.sql](../packages/life/schema.sql)，建库和版本检查共用这两个文件。
 
 ```ts
-const life = createLife({
+const life = createAndroidLife({
   local_dir: 'life',
   bucket: { url: bucketURL, accessKeyId, secretAccessKey },
+})
+const todosOnly = createTodos({
+  local_dir: 'todos',
+  bucket: { url: bucketURL, accessKeyId, secretAccessKey },
+  driver,
 })
 ```
 
@@ -33,7 +38,7 @@ const life = createLife({
 - 模板输入用 `mode` 区分 `create` 和 `edit`。新建时同名报错，编辑时按原类型定位，只更新图标和预置属性。记录或模板的编辑目标已不存在时返回错误，避免重新创建已删除的数据。
 - 账单列表返回 `{ items, days, next, prev }`，`days` 为当前页涉及日期在同筛选条件下的完整当日收支汇总（跨分页边界仍准确）。账单金额以正整数分（`amount_cents`）保存。
 
-`check()` 返回[数据库状态](sqlite-sync.md#方向选择)。`sync()` 返回 `upload`、`download`、`synced` 或 `cancel`。冲突回调缺省时取消。进度回调接收 `{ stage, current, total }`，每项开始时从 1 计数。数据库已安装但原图下载失败时，`PendingImages.remaining` 给出待下载数量。交互见[手动同步](产品.md#手动同步)。
+`createTodos().check()` 返回单个副本状态（本地空库与远端冲突时归一为 `remote_changed`，本地旧版返回 `needs_download`）；`createLife().check()` 并发检查 `todos` 与 `main` 两库并返回 `{ todos, main }`，通过 `combineSyncStatus()` 聚合为 `synced` / `local_changed` / `remote_changed` / `mixed` / `conflict`。`createLife().sync()` 依次同步两库并返回 `{ todos, main }`，仅冲突的库触发 `onConflict(scope)`；一库上传一库下载（`mixed`）时自动完成且不弹窗。数据库已安装但原图下载失败时，`PendingImages.remaining` 给出待下载数量。交互见[手动同步](产品.md#手动同步)。
 
 ## 数据变更通知
 

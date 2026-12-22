@@ -1,21 +1,23 @@
-import { CapacitorSQLite, SQLiteConnection, type SQLiteDBConnection } from '@capacitor-community/sqlite'
+import { CapacitorHttp } from '@capacitor/core'
 import { Filesystem } from '@capacitor/filesystem'
-import { checkVersion, digest, type Snapshot } from './cloud'
+import { Preferences } from '@capacitor/preferences'
+import { CapacitorSQLite, SQLiteConnection, type SQLiteDBConnection } from '@capacitor-community/sqlite'
+import { checkVersion, digest } from './cloud'
+import type { Database, Driver, HttpRequest, Snapshot } from './driver'
 
-export type Database = SQLiteDBConnection
 const sqlite = new SQLiteConnection(CapacitorSQLite)
 
-export async function exists(name: string) {
+async function exists(name: string) {
   return (await sqlite.isDatabase(name)).result === true
 }
 
-export async function ensureIdle(name: string) {
+async function ensureIdle(name: string) {
   if (!(await sqlite.isConnection(name, false)).result) return
   const db = await sqlite.retrieveConnection(name, false)
   if ((await db.isTransactionActive()).result) throw new Error('Database transaction active')
 }
 
-export async function close(name: string, readonly = false) {
+async function close(name: string, readonly = false) {
   if ((await sqlite.isConnection(name, readonly)).result)
     await sqlite.closeConnection(name, readonly)
 }
@@ -24,7 +26,7 @@ async function scalar(db: Database, pragma: string) {
   return (await db.query('PRAGMA ' + pragma)).values?.[0]?.[pragma]
 }
 
-export async function open(name: string, version: number) {
+async function open(name: string, version: number): Promise<SQLiteDBConnection> {
   if ((await sqlite.isConnection(name, false)).result)
     return sqlite.retrieveConnection(name, false)
   const db = await sqlite.createConnection(name, false, 'no-encryption', version, false)
@@ -40,13 +42,13 @@ export async function open(name: string, version: number) {
 }
 
 async function url(db: Database) {
-  const { url } = await db.getUrl()
-  if (!url?.startsWith('file:///')) throw new Error('Invalid database path')
-  return url
+  const result = await db.getUrl?.()
+  if (!result?.url?.startsWith('file:///')) throw new Error('Invalid database path')
+  return result.url
 }
 
-export async function snapshot(db: Database, version: number): Promise<Snapshot> {
-  checkVersion('Local', await scalar(db, 'user_version'), version)
+async function snapshot(db: Database, version: number): Promise<Snapshot> {
+  checkVersion('Local', Number(await scalar(db, 'user_version')), version)
   if ((await db.isTransactionActive()).result) throw new Error('Database transaction active')
   const path = await url(db) + '.snapshot'
   const file = decodeURIComponent(new URL(path).pathname).replaceAll("'", "''")
@@ -84,18 +86,48 @@ async function prepareSlot(name: string, version: number, source?: Snapshot) {
     if (typeof data !== 'string' || await digest(data) !== source.sha256)
       throw new Error('Stored snapshot SHA-256 mismatch')
     await reader.open()
-    checkVersion('Snapshot', await scalar(reader, 'user_version'), version)
+    checkVersion('Snapshot', Number(await scalar(reader, 'user_version')), version)
     if (await scalar(reader, 'integrity_check') !== 'ok') throw new Error('Snapshot integrity check failed')
   } finally {
     await close(name, true)
   }
 }
 
-export async function discard(name: string, version: number) {
+async function discard(name: string, version: number) {
   await prepareSlot(name, version)
 }
 
-export async function install(name: string, version: number, source: Snapshot) {
+async function install(name: string, version: number, source: Snapshot) {
   await prepareSlot(name, version, source)
   return open(name, version)
+}
+
+export const capacitorHttp: Driver['http'] = {
+  async request({ url, method, headers, data, text }: HttpRequest) {
+    const response = await CapacitorHttp.request({
+      url,
+      method,
+      headers,
+      responseType: text ? 'text' : 'arraybuffer',
+      disableRedirects: true,
+      connectTimeout: 15000,
+      readTimeout: 60000,
+      ...(data && { data, dataType: 'file' }),
+    })
+    return {
+      status: response.status,
+      headers: response.headers ?? {},
+      data: typeof response.data === 'string' ? response.data : String(response.data ?? ''),
+    }
+  },
+}
+
+export const capacitorDriver: Driver = {
+  kv: {
+    get: async key => (await Preferences.get({ key })).value,
+    set: (key, value) => Preferences.set({ key, value }),
+    remove: key => Preferences.remove({ key }),
+  },
+  http: capacitorHttp,
+  db: { exists, ensureIdle, open, close, snapshot, install, discard },
 }

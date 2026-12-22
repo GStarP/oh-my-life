@@ -171,8 +171,23 @@ await session(async (page, point) => {
   await label('标题').fill('周末看展')
   await label('备注').fill('带学生证')
   await label('重要度').fill('2')
-  await label('截止日期').fill('2032-08-15')
-  await label('截止时间').fill('15:30')
+  async function pickDate(ymd) {
+    const [y, m, d] = ymd.split('-').map(Number)
+    await label('截止日期').click()
+    await label('选择年份').getByRole('option', { name: `${y}年`, exact: true }).click()
+    await label('选择月份').getByRole('option', { name: `${m}月`, exact: true }).click()
+    await label('选择日期').getByRole('option', { name: `${d}日`, exact: true }).click()
+    await text('确定').click()
+  }
+  async function pickTime(hm) {
+    const [h, m] = hm.split(':')
+    await label('截止时间').click()
+    await label('选择小时').getByRole('option', { name: h, exact: true }).click()
+    await label('选择分钟').getByRole('option', { name: m, exact: true }).click()
+    await text('确定').click()
+  }
+  await pickDate('2032-08-15')
+  await pickTime('15:30')
   await text('保存').click()
   await text('8月15日 15:30').waitFor()
   assert.equal((await titles())[0], '周末看展')
@@ -187,14 +202,14 @@ await session(async (page, point) => {
   assert.ok(Math.abs(dateBox.y - timeBox.y) < 2)
   await label('清除截止时间').click()
   await time.waitFor({ state: 'hidden' })
-  assert.equal(await date.inputValue(), '')
+  assert.equal(await date.textContent(), '选择日期')
   const after = days => page.evaluate(n => {
     const d = new Date()
     d.setDate(d.getDate() + n)
     return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(v => String(v).padStart(2, '0')).join('-')
   }, days)
   for (const n of [2, 3]) {
-    await date.fill(await after(n))
+    await pickDate(await after(n))
     await text('保存').click()
     await text(n + '天内').waitFor()
     await text('周末看展').click()
@@ -645,8 +660,8 @@ try {
     window.__httpLog = []
     window.__awakeLog = []
     window.__buckets = cfg.buckets ?? {
-      'bucket-a': { db: null, images: {} },
-      'bucket-b': { db: null, images: {} },
+      'bucket-a': { todos: null, db: null, images: {} },
+      'bucket-b': { todos: null, db: null, images: {} },
     }
     window.__mock = {
       validKey: cfg.validKey ?? 'KEY_OK',
@@ -690,6 +705,7 @@ try {
       if (options.method === 'GET' && u.searchParams.get('list-type') === '2') {
         const prefix = u.searchParams.get('prefix') ?? ''
         const keys = []
+        if (bucket.todos && 'data/todos.sqlite'.startsWith(prefix)) keys.push('data/todos.sqlite')
         if (bucket.db && 'data/database.sqlite'.startsWith(prefix)) keys.push('data/database.sqlite')
         for (const h of Object.keys(bucket.images)) {
           const k = 'data/images/' + h
@@ -702,20 +718,21 @@ try {
           headers: {},
         }
       }
-      if (key === 'data/database.sqlite') {
+      if (key === 'data/todos.sqlite' || key === 'data/database.sqlite') {
+        const field = key === 'data/todos.sqlite' ? 'todos' : 'db'
         if (options.method === 'PUT') {
-          bucket.db = {
+          bucket[field] = {
             data: options.data,
             sha256: headers['x-amz-meta-sha256'],
             version: headers['x-amz-meta-schema-version'] ?? '1',
           }
           return { status: 200, data: '', headers: {} }
         }
-        if (!bucket.db) return { status: 404, data: '<Error><Code>NoSuchKey</Code></Error>', headers: {} }
+        if (!bucket[field]) return { status: 404, data: '<Error><Code>NoSuchKey</Code></Error>', headers: {} }
         return {
           status: 200,
-          data: options.method === 'HEAD' ? '' : bucket.db.data,
-          headers: { 'x-amz-meta-sha256': bucket.db.sha256, 'x-amz-meta-schema-version': bucket.db.version },
+          data: options.method === 'HEAD' ? '' : bucket[field].data,
+          headers: { 'x-amz-meta-sha256': bucket[field].sha256, 'x-amz-meta-schema-version': bucket[field].version },
         }
       }
       if (key.startsWith('data/images/')) {
@@ -824,9 +841,11 @@ try {
     const awakeAfterUpload = await page.evaluate(() => window.__awakeLog.slice())
     assert.deepEqual(awakeAfterUpload.slice(-2), [true, false])
     const uploadedCount = await page.evaluate(() => ({
+      hasTodos: !!window.__buckets['bucket-a'].todos,
       hasDb: !!window.__buckets['bucket-a'].db,
       imgCount: Object.keys(window.__buckets['bucket-a'].images).length,
     }))
+    assert.equal(uploadedCount.hasTodos, true)
     assert.equal(uploadedCount.hasDb, true)
     assert.ok(uploadedCount.imgCount >= 1)
 
@@ -838,9 +857,11 @@ try {
     await page.evaluate(() => {
       const a = window.__buckets['bucket-a']
       window.__buckets['bucket-b'] = {
+        todos: { ...a.todos },
         db: { ...a.db },
         images: { ...a.images },
       }
+      window.__todosV1 = { ...a.todos }
       window.__snapshotV1 = { ...a.db }
     })
 
@@ -850,13 +871,13 @@ try {
     await label('添加待办').press('Enter')
     await text('本地冲突待办A').waitFor()
     await label('同步，待上传').waitFor()
-    // 模拟远端也发生了变化（写入不同摘要快照）+ 放一张孤立图在远端
+    // 模拟远端待办也发生了变化（写入不同摘要快照）+ 放一张孤立图在远端
     await page.evaluate(() => {
-      window.__buckets['bucket-a'].db = { ...window.__snapshotV1, sha256: 'c'.repeat(64) }
+      window.__buckets['bucket-a'].todos = { ...window.__todosV1, sha256: 'c'.repeat(64) }
       window.__buckets['bucket-a'].images['d'.repeat(64)] = 'UklGRgAAAABXRUJQ'
     })
     await label('同步，待上传').click()
-    await text('发现云端冲突').waitFor()
+    await text('待办存在冲突').waitFor()
     await click('取消')
     await page.getByRole('alertdialog').waitFor({ state: 'hidden' })
     await label('同步，有冲突').waitFor()
@@ -864,14 +885,14 @@ try {
 
     // 返回键取消冲突
     await label('同步，有冲突').click()
-    await text('发现云端冲突').waitFor()
+    await text('待办存在冲突').waitFor()
     back()
     await page.getByRole('alertdialog').waitFor({ state: 'hidden' })
     assert.equal(await page.evaluate(() => window.__awakeLog.at(-1)), false)
 
     // 选择「用本地覆盖云端」-> 覆盖远端并清理孤立图
     await label('同步，有冲突').click()
-    await text('发现云端冲突').waitFor()
+    await text('待办存在冲突').waitFor()
     await click('用本地覆盖云端')
     await text('云端已更新').waitFor({ timeout: 10000 })
     await label('同步，已同步').waitFor()
@@ -881,9 +902,9 @@ try {
     await label('添加待办').fill('将被覆盖待办')
     await label('添加待办').press('Enter')
     await text('将被覆盖待办').waitFor()
-    await page.evaluate(() => { window.__buckets['bucket-a'].db = { ...window.__snapshotV1 } })
+    await page.evaluate(() => { window.__buckets['bucket-a'].todos = { ...window.__todosV1 } })
     await label('同步，待上传').click()
-    await text('发现云端冲突').waitFor()
+    await text('待办存在冲突').waitFor()
     await click('用云端覆盖本地')
     await text('本地已更新').waitFor({ timeout: 10000 })
     await label('同步，已同步').waitFor()

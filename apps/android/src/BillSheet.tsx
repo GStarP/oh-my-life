@@ -10,7 +10,7 @@ import {
   billBusyAtom, billCategoriesAtom, billCategoryEditorAtom, billConfirmAtom, billSheetAtom, billSubPickerAtom,
   hapticTap, life, noticeAtom,
 } from './state'
-import { dayLabel, PickerText, SymbolIcon, tagPalette } from './ui'
+import { dayLabel, PickerText, SymbolIcon, tagPalette } from 'ui'
 
 type Sheet = NonNullable<ExtractAtomValue<typeof billSheetAtom>>
 

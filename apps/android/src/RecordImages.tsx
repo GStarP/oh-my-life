@@ -5,7 +5,7 @@ import { X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { imageUrls, type EditableImage } from './images'
 import { imageRevisionAtom, previewAtom } from './state'
-import { useListGesture } from './useListGesture'
+import { useListGesture } from 'ui'
 
 function withRetry(url: string, retry: number) {
   if (!retry) return url
