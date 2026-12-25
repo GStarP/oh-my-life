@@ -10,7 +10,7 @@ import {
   billBusyAtom, billCategoriesAtom, billCategoryEditorAtom, billConfirmAtom, billSheetAtom, billSubPickerAtom,
   hapticTap, life, noticeAtom,
 } from './state'
-import { dayLabel, PickerText, SymbolIcon, tagPalette } from 'ui'
+import { dayLabel, PickerText, PlainInput, SymbolIcon, tagPalette } from 'ui'
 
 type Sheet = NonNullable<ExtractAtomValue<typeof billSheetAtom>>
 
@@ -278,9 +278,14 @@ export function BillSheet({ sheet }: { sheet: Sheet }) {
                   <Input type="datetime-local" value={time} onChange={e => setTime(e.target.value)}
                     position="absolute" inset="0" opacity="0" cursor="pointer" aria-label="记账时间" />
                 </PickerText>
-                <Input value={note} onChange={e => setNote(e.target.value)} placeholder="添加备注…"
-                  variant="subtle" bg="transparent" borderWidth="0" h="10" px="0" flex="1" minW="0"
-                  textStyle="md" _focusVisible={{ outline: 'none', boxShadow: 'none' }} />
+                <PlainInput aria-label="备注" value={note} onChange={e => setNote(e.target.value)} placeholder="添加备注…"
+                  flex="1" minW="0" enterKeyHint="done"
+                  onKeyDown={e => {
+                    if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                      e.preventDefault()
+                      e.currentTarget.blur()
+                    }
+                  }} />
               </HStack>
 
               <Grid flex="none" templateColumns="repeat(4, minmax(0, 1fr))" gap="2" pt="2.5">
